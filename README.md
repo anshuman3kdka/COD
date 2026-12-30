@@ -64,13 +64,15 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 <!-- AUTO-UPDATE:START -->
 ## Repository Status
 
-- **Last Updated:** 2026-12-29 21:18 UTC
-- **Total Commits:** 4
+- **Last Updated:** 2026-12-30 14:46 UTC
+- **Total Commits:** 6
 
 ### Recent Updates
 
 | Commit | Message | Author | Date |
 | :--- | :--- | :--- | :--- |
+| `aebdb9d` | Add portal-ready Vite build, retention loop, 4v4 TDM, and human-like bot AI | anshuman3kdka | 2026-12-30 |
+| `ccb2dcf` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-29 |
 | `4519b01` | feat: add 3D Call of Duty-inspired Three.js tactical FPS game | anshuman3kdka | 2026-12-29 |
 | `3f4685f` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-29 |
 | `57fff52` | chore: add self-updating README workflow | anshuman3kdka | 2026-12-29 |
