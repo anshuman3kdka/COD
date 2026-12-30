@@ -118,13 +118,15 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 <!-- AUTO-UPDATE:START -->
 ## Repository Status
 
-- **Last Updated:** 2026-12-30 20:15 UTC
-- **Total Commits:** 18
+- **Last Updated:** 2026-12-30 20:54 UTC
+- **Total Commits:** 20
 
 ### Recent Updates
 
 | Commit | Message | Author | Date |
 | :--- | :--- | :--- | :--- |
+| `296d758` | Add Master Upgrade Plan with dopamine feel layer and update README | anshuman3kdka | 2026-12-31 |
+| `b08ae54` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `cc4758f` | Add 5 selectable cassette storylines and 1979 Desert Radar Bureau UI overhaul | anshuman3kdka | 2026-12-31 |
 | `9bdc0b1` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `fa05dc4` | Add GitHub Pages Vite build-and-deploy workflow | anshuman3kdka | 2026-12-30 |
@@ -133,6 +135,4 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 | `7d0c87c` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `ca4bc12` | Add worldbuilding quips, radio toast, Easter eggs, CrazyGames touch detection, and skin trial ad | anshuman3kdka | 2026-12-30 |
 | `9a2640c` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
-| `abc059b` | Add grounded IK bot locomotion, 10 cassette-futurism skins, 3D Armory preview, and story bible | anshuman3kdka | 2026-12-30 |
-| `b233967` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 <!-- AUTO-UPDATE:END -->
