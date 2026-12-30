@@ -117,13 +117,15 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 <!-- AUTO-UPDATE:START -->
 ## Repository Status
 
-- **Last Updated:** 2026-12-30 18:16 UTC
-- **Total Commits:** 16
+- **Last Updated:** 2026-12-30 20:15 UTC
+- **Total Commits:** 18
 
 ### Recent Updates
 
 | Commit | Message | Author | Date |
 | :--- | :--- | :--- | :--- |
+| `cc4758f` | Add 5 selectable cassette storylines and 1979 Desert Radar Bureau UI overhaul | anshuman3kdka | 2026-12-31 |
+| `9bdc0b1` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `fa05dc4` | Add GitHub Pages Vite build-and-deploy workflow | anshuman3kdka | 2026-12-30 |
 | `d8dc194` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `c213e7d` | Add docs-update rule in AGENTS.md and update README for recent features | anshuman3kdka | 2026-12-30 |
@@ -132,6 +134,4 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 | `9a2640c` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `abc059b` | Add grounded IK bot locomotion, 10 cassette-futurism skins, 3D Armory preview, and story bible | anshuman3kdka | 2026-12-30 |
 | `b233967` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
-| `580aa3e` | docs: update README with 4v4 TDM, human-like bot AI, and SBMM | anshuman3kdka | 2026-12-30 |
-| `c5a3d7e` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 <!-- AUTO-UPDATE:END -->
