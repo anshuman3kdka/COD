@@ -84,6 +84,7 @@ src/
 docs/
   STORY_AND_SKINS_BIBLE.md       # Tone rules, 5-tape & 5-cast roster, constants, faction palette & 10-skin reference
   WORLDBUILDING_AND_RETENTION.md # Retention playbook, Reel-00 arc, 5-tape storylines, Easter eggs & shipped checklist
+  MASTER_UPGRADE_PLAN.md         # Non-jargon roadmap for audio/voices/music, 10-gun shop, graphics & dopamine feel
   SKIN_PROMPTS.md                # Turnaround reference prompts for all 10 cassette-futurism skins
 ```
 
