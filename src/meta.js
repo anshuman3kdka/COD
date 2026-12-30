@@ -118,12 +118,15 @@ function defaultState() {
     bestStreak: 0,
     totalKills: 0,
     totalHeadshots: 0,
+    bossKills: 0,
     runsPlayed: 0,
     tdmMatches: 0,
     tdmWins: 0,
     bestTdmScore: 0,
     selectedCamo: 'standard',
     unlockedCamos: ['standard'],
+    selectedSkin: 'cassette_tech',
+    unlockedSkins: ['cassette_tech'],
     selectedMap: 'dustline',
     unlockedMaps: ['dustline', 'night'],
     upgrades: {
@@ -195,6 +198,12 @@ class MetaStore {
         unlockedCamos: Array.isArray(parsed.unlockedCamos)
           ? Array.from(new Set(['standard', ...parsed.unlockedCamos]))
           : ['standard'],
+        unlockedSkins: Array.isArray(parsed.unlockedSkins)
+          ? Array.from(new Set(['cassette_tech', ...parsed.unlockedSkins]))
+          : ['cassette_tech'],
+        selectedSkin: typeof parsed.selectedSkin === 'string' && parsed.selectedSkin
+          ? parsed.selectedSkin
+          : 'cassette_tech',
         unlockedMaps: Array.isArray(parsed.unlockedMaps)
           ? Array.from(new Set(['dustline', 'night', ...parsed.unlockedMaps]))
           : ['dustline', 'night'],
@@ -241,6 +250,45 @@ class MetaStore {
 
   getActiveCamo() {
     return CAMO_DEFS.find((c) => c.id === this.data.selectedCamo) || CAMO_DEFS[0];
+  }
+
+  getActiveSkinId() {
+    return this.data.selectedSkin || 'cassette_tech';
+  }
+
+  selectOrBuySkin(skinEntry) {
+    if (!skinEntry?.id) return { ok: false, reason: 'missing' };
+    if (!Array.isArray(this.data.unlockedSkins)) this.data.unlockedSkins = ['cassette_tech'];
+    if (this.data.unlockedSkins.includes(skinEntry.id)) {
+      this.data.selectedSkin = skinEntry.id;
+      this.save();
+      return { ok: true, equipped: true };
+    }
+    const cost = Math.max(0, Number(skinEntry.cost) || 0);
+    if (this.data.credits < cost) {
+      return { ok: false, reason: 'funds', cost };
+    }
+    this.data.credits -= cost;
+    this.data.unlockedSkins.push(skinEntry.id);
+    this.data.selectedSkin = skinEntry.id;
+    this.save();
+    return { ok: true, purchased: true };
+  }
+
+  unlockSkin(skinId) {
+    if (!skinId) return false;
+    if (!Array.isArray(this.data.unlockedSkins)) this.data.unlockedSkins = ['cassette_tech'];
+    if (this.data.unlockedSkins.includes(skinId)) return false;
+    this.data.unlockedSkins.push(skinId);
+    this.save();
+    return true;
+  }
+
+  recordBossKill() {
+    this.data.bossKills = (this.data.bossKills || 0) + 1;
+    const unlockedGold = this.unlockSkin('gold_master_tape');
+    this.save();
+    return { unlockedGold };
   }
 
   buyUpgrade(id) {
@@ -332,6 +380,7 @@ class MetaStore {
     score = 0,
     bestStreak = 0,
     fragKills = 0,
+    mapId = null,
   }) {
     this._ensureDailyFresh();
     const bonuses = this.getBonusStats();
@@ -355,6 +404,13 @@ class MetaStore {
     // Auto-unlock Red Sandstorm on reaching Wave 3 or winning a TDM match
     if (((!isTdm && wave >= 3) || (isTdm && won)) && !this.data.unlockedMaps.includes('sandstorm')) {
       this.data.unlockedMaps.push('sandstorm');
+    }
+    // Auto-unlock themed Cassette-Futurism skins on map milestones
+    if ((mapId || this.data.selectedMap) === 'night') {
+      this.unlockSkin('midnight_signal');
+    }
+    if (this.data.unlockedMaps.includes('sandstorm')) {
+      this.unlockSkin('sandstorm_hazmat');
     }
 
     // Earn credits & XP

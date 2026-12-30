@@ -627,6 +627,7 @@
       </div>
       <div class="meta-tabs">
         <button type="button" class="meta-tab active" data-tab="armory">UPGRADES &amp; CAMOS</button>
+        <button type="button" class="meta-tab" data-tab="skins">OPERATORS</button>
         <button type="button" class="meta-tab" data-tab="contracts">DAILY CONTRACTS</button>
       </div>
       <div class="meta-tab-body" id="tab-armory">
@@ -634,6 +635,29 @@
         <div class="upgrade-grid" id="upgrade-grid"></div>
         <div class="sub-head">WEAPON CAMOS</div>
         <div class="camo-grid" id="camo-grid"></div>
+      </div>
+      <div class="meta-tab-body hidden" id="tab-skins">
+        <div class="skins-layout">
+          <div class="skin-preview-panel">
+            <canvas id="skin-preview-canvas" width="320" height="340"></canvas>
+            <div class="skin-angle-bar">
+              <button type="button" class="skin-angle-btn" data-angle="front">FRONT</button>
+              <button type="button" class="skin-angle-btn" data-angle="side">SIDE</button>
+              <button type="button" class="skin-angle-btn" data-angle="back">BACK</button>
+              <button type="button" class="skin-angle-btn" data-angle="auto">SPIN</button>
+            </div>
+            <div class="skin-preview-info">
+              <div class="skin-preview-role" id="skin-preview-role">RIFLEMAN / SUPPORT</div>
+              <div class="skin-preview-name" id="skin-preview-name">CASSETTE TECH</div>
+              <div class="skin-preview-tagline" id="skin-preview-tagline">Field signal ops. Always carries a spare mixtape.</div>
+            </div>
+            <button type="button" class="buy-btn skin-action-btn" id="btn-skin-action">EQUIPPED</button>
+          </div>
+          <div class="skin-grid-wrap">
+            <div class="sub-head">1979 CASSETTE-FUTURISM ROSTER</div>
+            <div class="skin-grid" id="skin-grid"></div>
+          </div>
+        </div>
       </div>
       <div class="meta-tab-body hidden" id="tab-contracts">
         <div class="contract-list" id="contract-list"></div>

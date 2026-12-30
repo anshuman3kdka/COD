@@ -1519,6 +1519,38 @@ export class VFXManager {
         }
     }
 
+    spawnFootstepDust(posVec3, surface = 'concrete', running = false) {
+        if (!posVec3 || surface === 'metal') return;
+        const count = running ? 2 : 1;
+        const colorHex =
+            surface === 'dirt' ? 0xc8a477 : surface === 'wood' ? 0xa89272 : 0xb5a894;
+        for (let i = 0; i < count; i++) {
+            const p = new THREE.Vector3(
+                posVec3.x + (Math.random() - 0.5) * 0.14,
+                posVec3.y + 0.05 + Math.random() * 0.03,
+                posVec3.z + (Math.random() - 0.5) * 0.14
+            );
+            const v = new THREE.Vector3(
+                (Math.random() - 0.5) * (running ? 0.85 : 0.4),
+                (running ? 0.42 : 0.22) + Math.random() * 0.25,
+                (Math.random() - 0.5) * (running ? 0.85 : 0.4)
+            );
+            this._spawnParticle({
+                pos: p,
+                vel: v,
+                additive: false,
+                gravity: -0.2,
+                drag: 2.8,
+                startScale: 0.14,
+                endScale: running ? 0.48 : 0.36,
+                startOpacity: running ? 0.26 : 0.16,
+                life: 0.36 + Math.random() * 0.1,
+                startColor: colorHex,
+                endColor: colorHex,
+            });
+        }
+    }
+
     clear() {
         for (const t of this.tracers) {
             t.active = false;

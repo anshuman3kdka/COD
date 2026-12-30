@@ -127,9 +127,17 @@ export class HUDController {
       btnMetaClose: document.getElementById('btn-meta-close'),
       metaTabs: Array.from(document.querySelectorAll('.meta-tab')),
       tabArmory: document.getElementById('tab-armory'),
+      tabSkins: document.getElementById('tab-skins'),
       tabContracts: document.getElementById('tab-contracts'),
       upgradeGrid: document.getElementById('upgrade-grid'),
       camoGrid: document.getElementById('camo-grid'),
+      skinGrid: document.getElementById('skin-grid'),
+      skinPreviewCanvas: document.getElementById('skin-preview-canvas'),
+      skinPreviewRole: document.getElementById('skin-preview-role'),
+      skinPreviewName: document.getElementById('skin-preview-name'),
+      skinPreviewTagline: document.getElementById('skin-preview-tagline'),
+      btnSkinAction: document.getElementById('btn-skin-action'),
+      skinAngleBtns: Array.from(document.querySelectorAll('.skin-angle-btn')),
       contractList: document.getElementById('contract-list'),
 
       // Perk Draft
@@ -288,26 +296,35 @@ export class HUDController {
       });
     }
 
-    // Armory / Contracts modal
+    // Armory / Operators / Contracts modal
     const openMetaTab = (tab) => {
       this.els.metaOverlay?.classList.remove('hidden');
       if (this.els.metaModalTitle) {
-        this.els.metaModalTitle.textContent = tab === 'contracts' ? 'DAILY CONTRACTS' : 'ARMORY';
+        this.els.metaModalTitle.textContent =
+          tab === 'contracts' ? 'DAILY CONTRACTS' : tab === 'skins' ? 'OPERATORS' : 'ARMORY';
       }
       for (const b of this.els.metaTabs) {
         b.classList.toggle('active', b.dataset.tab === tab);
       }
       this.els.tabArmory?.classList.toggle('hidden', tab !== 'armory');
+      this.els.tabSkins?.classList.toggle('hidden', tab !== 'skins');
       this.els.tabContracts?.classList.toggle('hidden', tab !== 'contracts');
       this.callbacks.onMetaOpen?.(tab);
+      this.callbacks.onMetaTabChange?.(tab);
     };
     this.els.btnOpenArmory?.addEventListener('click', () => openMetaTab('armory'));
     this.els.btnOpenContracts?.addEventListener('click', () => openMetaTab('contracts'));
     this.els.btnMetaClose?.addEventListener('click', () => {
       this.els.metaOverlay?.classList.add('hidden');
+      this.callbacks.onMetaClose?.();
     });
     for (const tabBtn of this.els.metaTabs) {
       tabBtn.addEventListener('click', () => openMetaTab(tabBtn.dataset.tab));
+    }
+    for (const angleBtn of this.els.skinAngleBtns || []) {
+      angleBtn.addEventListener('click', () => {
+        this.callbacks.onSkinAngle?.(angleBtn.dataset.angle);
+      });
     }
 
     // Loadout cards
@@ -810,6 +827,62 @@ export class HUDController {
         card.addEventListener('click', () => onCamo?.(camo.id));
         this.els.camoGrid.appendChild(card);
       }
+    }
+  }
+
+  renderSkins({ skins, unlockedSkins, selectedSkin, previewSkinId, credits, onPreviewSkin, onEquipOrBuySkin }) {
+    const activePreview =
+      skins.find((s) => s.id === previewSkinId) ||
+      skins.find((s) => s.id === selectedSkin) ||
+      skins[0];
+    if (activePreview) {
+      if (this.els.skinPreviewRole) this.els.skinPreviewRole.textContent = activePreview.roleLabel;
+      if (this.els.skinPreviewName) this.els.skinPreviewName.textContent = activePreview.name;
+      if (this.els.skinPreviewTagline) this.els.skinPreviewTagline.textContent = activePreview.tagline;
+      if (this.els.btnSkinAction) {
+        const owned = unlockedSkins.includes(activePreview.id);
+        const equipped = selectedSkin === activePreview.id;
+        const btn = this.els.btnSkinAction;
+        btn.className = `buy-btn skin-action-btn${equipped ? ' equipped' : ''}`;
+        if (equipped) {
+          btn.textContent = 'EQUIPPED';
+          btn.disabled = true;
+        } else if (owned) {
+          btn.textContent = 'EQUIP OPERATOR';
+          btn.disabled = false;
+        } else {
+          btn.textContent = `UNLOCK • ${activePreview.cost} CR`;
+          btn.disabled = credits < activePreview.cost;
+        }
+        btn.onclick = () => onEquipOrBuySkin?.(activePreview.id);
+      }
+    }
+
+    if (!this.els.skinGrid) return;
+    this.els.skinGrid.innerHTML = '';
+    for (const skin of skins) {
+      const owned = unlockedSkins.includes(skin.id);
+      const equipped = selectedSkin === skin.id;
+      const isPreviewing = activePreview && activePreview.id === skin.id;
+      const [c0, c1, c2] = skin.swatch || [0x555555, 0x333333, 0xffaa22];
+      const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `skin-card${equipped ? ' active' : ''}${isPreviewing ? ' selected' : ''}`;
+      card.innerHTML = `
+        <div class="skin-swatch-tri">
+          <span style="background:${hex(c0)}"></span>
+          <span style="background:${hex(c1)}"></span>
+          <span style="background:${hex(c2)}"></span>
+        </div>
+        <div class="skin-card-name">${skin.name}</div>
+        <div class="skin-card-meta">
+          <span class="skin-card-role">${skin.roleLabel}</span>
+          <span class="skin-card-status">${equipped ? 'EQUIPPED' : owned ? 'OWNED' : `${skin.cost} CR`}</span>
+        </div>
+      `;
+      card.addEventListener('click', () => onPreviewSkin?.(skin.id));
+      this.els.skinGrid.appendChild(card);
     }
   }
 

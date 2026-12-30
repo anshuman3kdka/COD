@@ -354,6 +354,20 @@ export class WeaponSystem {
         }
     }
 
+    applyOperatorSkin(skinEntry) {
+        const arms = skinEntry?.fpArms;
+        if (!arms) return;
+        const setColor = (mat, hex) => {
+            if (mat && mat.color && typeof hex === 'number') {
+                mat.color.setHex(hex);
+            }
+        };
+        setColor(this.mats.camoOlive, arms.sleeve);
+        setColor(this.mats.camoDark, arms.cuff);
+        setColor(this.mats.glove, arms.glove);
+        setColor(this.mats.gloveLeather, arms.knuckle);
+    }
+
     restoreMagFraction(pct = 0.2) {
         if (pct <= 0) return;
         const w = WEAPONS[this.currentWeaponId];

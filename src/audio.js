@@ -831,6 +831,116 @@ export class SoundEngine {
     }
   }
 
+  playBotFootstep(surface = 'concrete', sprinting = false, distance = 8, pan = 0, heavy = false) {
+    if (!this._isReady()) return;
+    if (!Number.isFinite(distance) || distance > 18) return;
+
+    const now = this.ctx.currentTime;
+    const jitter = 0.88 + Math.random() * 0.24;
+    const atten = 1 / (1 + distance * 0.22 + distance * distance * 0.022);
+    const baseVol = sprinting ? 0.26 : 0.16;
+    const vol = Math.min(0.26, baseVol * atten * (heavy ? 1.18 : 1.0));
+    if (vol < 0.015) return;
+
+    const out = this._createOutputChain(Math.max(-1, Math.min(1, pan || 0)), vol, 0.04);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = Math.max(700, 6200 / (1 + distance * 0.14));
+    lp.connect(out);
+
+    const pitchMult = heavy ? 0.74 : 1.0;
+
+    switch (surface) {
+      case 'metal':
+        this._playNoiseBurst({
+          buffer: 'white',
+          dest: lp,
+          startTime: now,
+          duration: 0.04,
+          filterType: 'bandpass',
+          freqStart: 1450 * jitter * pitchMult,
+          q: 4.0,
+          gain: 0.55,
+        });
+        this._playTone({
+          type: 'triangle',
+          dest: lp,
+          startTime: now,
+          duration: 0.075,
+          freqStart: 380 * jitter * pitchMult,
+          freqEnd: 240 * jitter * pitchMult,
+          gain: 0.28,
+        });
+        break;
+      case 'dirt':
+        this._playNoiseBurst({
+          buffer: 'pink',
+          dest: lp,
+          startTime: now,
+          duration: 0.07,
+          filterType: 'bandpass',
+          freqStart: 580 * jitter * pitchMult,
+          freqEnd: 310,
+          q: 1.1,
+          gain: 0.62,
+          attack: 0.008,
+        });
+        this._playTone({
+          type: 'sine',
+          dest: lp,
+          startTime: now,
+          duration: 0.045,
+          freqStart: 92 * jitter * pitchMult,
+          freqEnd: 46,
+          gain: heavy ? 0.42 : 0.24,
+        });
+        break;
+      case 'wood':
+        this._playNoiseBurst({
+          buffer: 'pink',
+          dest: lp,
+          startTime: now,
+          duration: 0.045,
+          filterType: 'bandpass',
+          freqStart: 440 * jitter * pitchMult,
+          q: 2.0,
+          gain: 0.48,
+        });
+        this._playTone({
+          type: 'sine',
+          dest: lp,
+          startTime: now,
+          duration: 0.055,
+          freqStart: 165 * jitter * pitchMult,
+          freqEnd: 82 * jitter * pitchMult,
+          gain: heavy ? 0.52 : 0.36,
+        });
+        break;
+      case 'concrete':
+      default:
+        this._playNoiseBurst({
+          buffer: 'white',
+          dest: lp,
+          startTime: now,
+          duration: 0.032,
+          filterType: 'bandpass',
+          freqStart: 1080 * jitter * pitchMult,
+          q: 1.9,
+          gain: 0.5,
+        });
+        this._playTone({
+          type: 'sine',
+          dest: lp,
+          startTime: now,
+          duration: 0.042,
+          freqStart: 118 * jitter * pitchMult,
+          freqEnd: 52,
+          gain: heavy ? 0.48 : 0.32,
+        });
+        break;
+    }
+  }
+
   playJump() {
     if (!this._isReady()) return;
     const now = this.ctx.currentTime;

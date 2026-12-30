@@ -43,6 +43,8 @@ import { FieldDropManager } from './drops.js';
 import { TouchController } from './touch.js';
 import { gamertagDeck, sampleBotPing } from './gamertags.js';
 import { AdaptiveDDA, DIFFICULTY_TIERS } from './dda.js';
+import { SKIN_CATALOG, SKINS_BY_ID, resolveBotSkin } from './skins.js';
+import { SkinPreviewRenderer } from './skinPreview.js';
 
 const runtimeErrors = [];
 window.addEventListener('error', (e) => {
@@ -124,8 +126,13 @@ const drops = new FieldDropManager(scene);
 const player = new PlayerController(camera, mapData, soundEngine);
 const weapons = new WeaponSystem(camera, scene, textureLib, soundEngine, vfxManager, mapData);
 const enemies = new EnemyManager(scene, mapData, textureLib, soundEngine, vfxManager);
+enemies.setSkinResolver((info) =>
+  resolveBotSkin({ ...info, mapId: metaStore.data.selectedMap || 'dustline' })
+);
+let previewSkinId = metaStore.getActiveSkinId();
+const skinPreview = new SkinPreviewRenderer(document.getElementById('skin-preview-canvas'));
 
-// Apply initial saved settings & camo
+// Apply initial saved settings, camo & operator gloves
 let isMuted = Boolean(metaStore.data.settings.muted);
 let adForcedMute = false;
 function syncAudioMute() {
@@ -136,6 +143,7 @@ player.setSensitivity(metaStore.data.settings.sensitivity ?? 1.0);
 soundEngine.setMasterVolume(metaStore.data.settings.volume ?? 0.8);
 syncAudioMute();
 weapons.applyCamo(metaStore.getActiveCamo());
+weapons.applyOperatorSkin(SKINS_BY_ID[metaStore.getActiveSkinId()]);
 
 function applyQuality(mode, save = true) {
   quality = ['high', 'medium', 'low'].includes(mode) ? mode : 'high';
@@ -475,6 +483,30 @@ function refreshMetaUI() {
       }
     },
   });
+  hud.renderSkins({
+    skins: SKIN_CATALOG,
+    unlockedSkins: d.unlockedSkins || ['cassette_tech'],
+    selectedSkin: d.selectedSkin || 'cassette_tech',
+    previewSkinId,
+    credits: d.credits,
+    onPreviewSkin: (id) => {
+      previewSkinId = id;
+      const entry = SKINS_BY_ID[id];
+      if (entry) skinPreview.setSkin(entry.skinDef);
+      refreshMetaUI();
+    },
+    onEquipOrBuySkin: (id) => {
+      const entry = SKINS_BY_ID[id];
+      if (!entry) return;
+      const res = metaStore.selectOrBuySkin(entry);
+      if (res.ok) {
+        soundEngine.resume();
+        soundEngine.playPerkSelect?.();
+        weapons.applyOperatorSkin(entry);
+        refreshMetaUI();
+      }
+    },
+  });
   hud.renderContracts(d.daily.items, (contractId) => {
     const reward = metaStore.claimContract(contractId);
     if (reward > 0) {
@@ -518,7 +550,29 @@ const hud = new HUDController({
   onReviveAd: () => handleReviveAd(),
   onDoubleCreditsAd: () => handleDoubleCreditsAd(),
   onPerkReroll: () => handlePerkRerollAd(),
-  onMetaOpen: () => refreshMetaUI(),
+  onMetaOpen: (tab) => {
+    if (tab === 'skins') {
+      previewSkinId = metaStore.getActiveSkinId();
+      const entry = SKINS_BY_ID[previewSkinId] || SKIN_CATALOG[0];
+      if (entry) skinPreview.setSkin(entry.skinDef);
+    }
+    refreshMetaUI();
+  },
+  onMetaTabChange: (tab) => {
+    if (tab === 'skins') {
+      const entry = SKINS_BY_ID[previewSkinId] || SKIN_CATALOG[0];
+      if (entry) skinPreview.setSkin(entry.skinDef);
+      skinPreview.resume();
+    } else {
+      skinPreview.pause();
+    }
+  },
+  onMetaClose: () => {
+    skinPreview.pause();
+  },
+  onSkinAngle: (angle) => {
+    skinPreview.setViewAngle(angle);
+  },
   onToggleMute: () => toggleMute(),
   onToggleFullscreen: () => toggleFullscreen(),
   onSlotClick: (slot) => {
@@ -754,6 +808,7 @@ function startTDMCombat() {
   resetKillstreaks();
   syncWeaponModifiers();
   weapons.applyCamo(metaStore.getActiveCamo());
+  weapons.applyOperatorSkin(SKINS_BY_ID[metaStore.getActiveSkinId()]);
 
   vfxManager.clear();
   drops.clear();
@@ -935,6 +990,7 @@ function endTDMMatch() {
     score: stats.score,
     bestStreak: stats.bestStreak,
     fragKills: stats.fragKills,
+    mapId: metaStore.data.selectedMap,
   });
   stats.lastRunCredits = metaRes.earnedCredits;
   stats.lastRunXp = metaRes.earnedXp;
@@ -1016,6 +1072,7 @@ function startMatch(loadoutWeaponId = selectedLoadout) {
   resetKillstreaks();
   syncWeaponModifiers();
   weapons.applyCamo(metaStore.getActiveCamo());
+  weapons.applyOperatorSkin(SKINS_BY_ID[metaStore.getActiveSkinId()]);
 
   vfxManager.clear();
   drops.clear();
@@ -1190,6 +1247,7 @@ function triggerPlayerDeath() {
     score: stats.score,
     bestStreak: stats.bestStreak,
     fragKills: stats.fragKills,
+    mapId: metaStore.data.selectedMap,
   });
   stats.lastRunCredits = metaRes.earnedCredits;
   stats.lastRunXp = metaRes.earnedXp;
@@ -1364,7 +1422,11 @@ function registerKill({ enemyName, scoreValue, isHeadshot, isBoss, weaponLabel, 
 
   if (isBoss) {
     platform.happytime();
-    hud.showCenterBanner('WARLORD ELIMINATED', `+${totalAward} BONUS • DROP DEPLOYED`, '#f5a623', 2600);
+    const bossRes = metaStore.recordBossKill?.();
+    const sub = bossRes?.unlockedGold
+      ? `+${totalAward} • UNLOCKED GOLD MASTER-TAPE!`
+      : `+${totalAward} BONUS • DROP DEPLOYED`;
+    hud.showCenterBanner('STATION DIRECTOR ELIMINATED', sub, '#f5a623', 2800);
   } else if (stats.multikillCount === 2) {
     stats.score += 75 * scoreMult;
     hud.showCenterBanner('DOUBLE KILL', `+${75 * scoreMult} BONUS`, '#f5a623', 1800);

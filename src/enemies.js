@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { ENEMY_TYPES, SURFACE_TYPES } from './config.js';
 import {
+  HUMANOID_SPEC,
+  createSharedRigAssets,
+  buildSoldierRig,
+  applySkin,
+  disposeSoldierRig,
+} from './characterRig.js';
+import {
+  createLocomotionState,
+  resetLocomotionState,
+  updateSoldierLocomotion,
+} from './characterLocomotion.js';
+import {
   getSurfaceHeightAt,
   resolveCapsuleXZ,
   hasLineOfSight,
@@ -24,10 +36,10 @@ const TDM_RESPAWN_MIN = 2.0;
 const TDM_RESPAWN_MAX = 3.2;
 const HP_BAR_SHOW_SEC = 2.5;
 const RADAR_FIRE_WINDOW_SEC = 3.0;
-const ENEMY_BASE_HEIGHT = 1.72;
-const ENEMY_BASE_RADIUS = 0.40;
-const ENEMY_EYE_OFFSET = 1.52;
-const ENEMY_SHOULDER_OFFSET = 1.38;
+const ENEMY_BASE_HEIGHT = HUMANOID_SPEC.totalHeight;
+const ENEMY_BASE_RADIUS = HUMANOID_SPEC.capsuleRadius;
+const ENEMY_EYE_OFFSET = HUMANOID_SPEC.eyeHeight;
+const ENEMY_SHOULDER_OFFSET = HUMANOID_SPEC.shoulderHeight;
 const FOV_HALF_COS = Math.cos((55 * Math.PI) / 180); // 110 deg horizontal sight cone
 const ASSIST_WINDOW_SEC = 6.0;
 const TDM_REGEN_DELAY = 4.2;
@@ -61,7 +73,8 @@ const ARCHETYPE_DEFS = {
     accuracy: 0.68,
     range: 30,
     scoreValue: 100,
-    scale: 0.96,
+    scale: 0.97,
+    buildScale: 0.95,
     idealMin: 4.5,
     idealMax: 13.5,
     holdPatience: 1.5,
@@ -82,7 +95,8 @@ const ARCHETYPE_DEFS = {
     accuracy: 0.72,
     range: 34,
     scoreValue: 100,
-    scale: 0.97,
+    scale: 0.98,
+    buildScale: 0.96,
     idealMin: 6.0,
     idealMax: 17.5,
     holdPatience: 2.4,
@@ -103,7 +117,8 @@ const ARCHETYPE_DEFS = {
     accuracy: 0.78,
     range: 46,
     scoreValue: 100,
-    scale: 1.0,
+    scale: 1.01,
+    buildScale: 1.04,
     idealMin: 10.5,
     idealMax: 26.0,
     holdPatience: 6.2,
@@ -125,6 +140,7 @@ const ARCHETYPE_DEFS = {
     range: 42,
     scoreValue: 100,
     scale: 1.0,
+    buildScale: 1.0,
     idealMin: 8.5,
     idealMax: 22.0,
     holdPatience: 3.6,
@@ -145,7 +161,8 @@ const ARCHETYPE_DEFS = {
     accuracy: 0.90,
     range: 74,
     scoreValue: 100,
-    scale: 0.98,
+    scale: 0.99,
+    buildScale: 0.96,
     idealMin: 20.0,
     idealMax: 52.0,
     holdPatience: 7.5,
@@ -376,590 +393,28 @@ export class EnemyManager {
     this.lastPlayerPos = new THREE.Vector3(0, 0, 0);
     this.lastPlayerEyePos = new THREE.Vector3(0, 1.6, 0);
 
-    // Build shared geometry/material pools for fast instantiation and crisp rendering.
-    this.sharedGeoms = this._createSharedGeometries();
-    this.sharedMats = this._createSharedMaterials();
-    this.classMats = this._createClassMaterials();
-    this.teamMats = this._createTeamMaterials();
-    this.muzzleFlashMat = new THREE.MeshBasicMaterial({
-      color: 0xffe4a0,
-      transparent: true,
-      opacity: 1.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-    this.laserMat = new THREE.MeshBasicMaterial({
-      color: 0xff2b20,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.glintMat = new THREE.MeshBasicMaterial({
-      color: 0xff7052,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
+    // Skin resolver & footstep audio throttling
+    this.defaultSkinResolver = null;
+    this._lastFootstepAudioSec = -999;
+
+    // Build standardized humanoid rig asset pool (geometries, base/class/team materials)
+    this.rigAssets = createSharedRigAssets(this.textureLib);
   }
 
-  _createSharedGeometries() {
-    return {
-      // Torso & armor
-      pelvis: new THREE.BoxGeometry(0.32, 0.16, 0.22),
-      beltBuckle: new THREE.BoxGeometry(0.08, 0.06, 0.04),
-      chest: new THREE.BoxGeometry(0.38, 0.44, 0.23),
-      plateFront: new THREE.BoxGeometry(0.30, 0.34, 0.06),
-      plateBack: new THREE.BoxGeometry(0.28, 0.34, 0.06),
-      pack: new THREE.BoxGeometry(0.25, 0.30, 0.12),
-      pouch: new THREE.BoxGeometry(0.075, 0.11, 0.055),
-      heavyCollar: new THREE.CylinderGeometry(0.18, 0.21, 0.10, 8),
-      shoulderPad: new THREE.BoxGeometry(0.15, 0.11, 0.19),
-      heavyShoulderPad: new THREE.BoxGeometry(0.21, 0.17, 0.25),
-      neck: new THREE.CylinderGeometry(0.072, 0.082, 0.11, 8),
-
-      // Head & tactical helmet
-      head: new THREE.SphereGeometry(0.145, 12, 10),
-      jawMask: new THREE.BoxGeometry(0.19, 0.10, 0.12),
-      earCup: new THREE.BoxGeometry(0.055, 0.10, 0.09),
-      helmetShell: new THREE.SphereGeometry(0.175, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.58),
-      helmetRim: new THREE.CylinderGeometry(0.178, 0.184, 0.035, 12, 1, true),
-      nvgMount: new THREE.BoxGeometry(0.065, 0.06, 0.04),
-      chinstrap: new THREE.BoxGeometry(0.25, 0.024, 0.024),
-      visor: new THREE.BoxGeometry(0.22, 0.068, 0.08),
-      visorGlowStrip: new THREE.BoxGeometry(0.19, 0.028, 0.02),
-
-      // Limbs
-      upperArm: new THREE.CylinderGeometry(0.064, 0.056, 0.28, 8),
-      forearm: new THREE.CylinderGeometry(0.054, 0.046, 0.26, 8),
-      elbowPad: new THREE.BoxGeometry(0.085, 0.085, 0.085),
-      glove: new THREE.BoxGeometry(0.07, 0.08, 0.09),
-      thigh: new THREE.CylinderGeometry(0.088, 0.074, 0.42, 8),
-      thighPouch: new THREE.BoxGeometry(0.055, 0.14, 0.11),
-      kneePad: new THREE.BoxGeometry(0.095, 0.10, 0.075),
-      shin: new THREE.CylinderGeometry(0.072, 0.060, 0.39, 8),
-      bootUpper: new THREE.BoxGeometry(0.115, 0.095, 0.19),
-      bootSole: new THREE.BoxGeometry(0.125, 0.032, 0.25),
-
-      // Weapon components
-      receiver: new THREE.BoxGeometry(0.065, 0.10, 0.34),
-      handguard: new THREE.BoxGeometry(0.058, 0.072, 0.28),
-      stock: new THREE.BoxGeometry(0.052, 0.11, 0.22),
-      pistolGrip: new THREE.BoxGeometry(0.042, 0.12, 0.06),
-      rifleMag: new THREE.BoxGeometry(0.042, 0.16, 0.075),
-      heavyBoxMag: new THREE.BoxGeometry(0.12, 0.16, 0.13),
-      barrelShort: new THREE.CylinderGeometry(0.015, 0.017, 0.22, 6),
-      barrelMid: new THREE.CylinderGeometry(0.016, 0.019, 0.36, 6),
-      barrelLong: new THREE.CylinderGeometry(0.016, 0.021, 0.56, 7),
-      opticBase: new THREE.BoxGeometry(0.045, 0.048, 0.10),
-      scopeTube: new THREE.CylinderGeometry(0.028, 0.028, 0.26, 8),
-      bipodLeg: new THREE.CylinderGeometry(0.008, 0.008, 0.22, 5),
-      muzzleFlashPlane: new THREE.PlaneGeometry(0.38, 0.38),
-      muzzleFlashCore: new THREE.PlaneGeometry(0.22, 0.62),
-      laserBeam: (() => {
-        const geo = new THREE.CylinderGeometry(0.0055, 0.0055, 1.0, 5);
-        geo.rotateX(Math.PI / 2);
-        geo.translate(0, 0, 0.5);
-        return geo;
-      })(),
-      glintPlane: new THREE.PlaneGeometry(0.24, 0.24),
-
-      // Floating world-space health bar
-      hpBg: new THREE.PlaneGeometry(0.68, 0.095),
-      hpFill: new THREE.PlaneGeometry(0.62, 0.058),
-    };
+  setSkinResolver(fn) {
+    this.defaultSkinResolver = typeof fn === 'function' ? fn : null;
   }
 
-  _createSharedMaterials() {
-    const lib = this.textureLib.materials || {};
-    return {
-      skinDark: new THREE.MeshStandardMaterial({ color: 0x453b33, roughness: 0.88, metalness: 0.05 }),
-      gearDark:
-        lib.polymer ||
-        new THREE.MeshStandardMaterial({ color: 0x252a32, roughness: 0.72, metalness: 0.16 }),
-      gunmetal:
-        lib.gunmetal ||
-        new THREE.MeshStandardMaterial({ color: 0x464e5a, roughness: 0.34, metalness: 0.78 }),
-      weaponTan:
-        lib.weaponTan ||
-        new THREE.MeshStandardMaterial({ color: 0x8f7c5e, roughness: 0.62, metalness: 0.2 }),
-      metalDark:
-        lib.metalDark ||
-        new THREE.MeshStandardMaterial({ color: 0x38404c, roughness: 0.46, metalness: 0.62 }),
-      visorDark: new THREE.MeshStandardMaterial({
-        color: 0x1e2c3d,
-        emissive: 0x1b2c40,
-        emissiveIntensity: 0.35,
-        roughness: 0.14,
-        metalness: 0.85,
-      }),
-      visorRed: new THREE.MeshStandardMaterial({
-        color: 0xff453a,
-        emissive: 0xff2b1f,
-        emissiveIntensity: 2.15,
-        roughness: 0.18,
-        metalness: 0.35,
-      }),
-      visorAmber: new THREE.MeshStandardMaterial({
-        color: 0xffad2e,
-        emissive: 0xff8400,
-        emissiveIntensity: 2.0,
-        roughness: 0.18,
-        metalness: 0.35,
-      }),
-      visorHeavy: new THREE.MeshStandardMaterial({
-        color: 0xffc845,
-        emissive: 0xea8500,
-        emissiveIntensity: 1.45,
-        roughness: 0.2,
-        metalness: 0.6,
-      }),
-      visorBlue: new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 2.0,
-        roughness: 0.16,
-        metalness: 0.35,
-      }),
-      boot: new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.84, metalness: 0.08 }),
-    };
-  }
-
-  _createTeamMaterials() {
-    return {
-      alpha: {
-        uniform: new THREE.MeshStandardMaterial({ color: 0x334e68, roughness: 0.78, metalness: 0.14 }),
-        armor: new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.56, metalness: 0.32 }),
-        helmet: new THREE.MeshStandardMaterial({ color: 0x244c75, roughness: 0.44, metalness: 0.36 }),
-      },
-      bravo: {
-        uniform: new THREE.MeshStandardMaterial({ color: 0x5c473e, roughness: 0.82, metalness: 0.10 }),
-        armor: new THREE.MeshStandardMaterial({ color: 0x452222, roughness: 0.60, metalness: 0.28 }),
-        helmet: new THREE.MeshStandardMaterial({ color: 0x6b2c26, roughness: 0.48, metalness: 0.30 }),
-      },
-    };
-  }
-
-  _createClassMaterials() {
-    const out = {};
-    for (const [id, def] of Object.entries(ENEMY_TYPES)) {
-      const uniformColor = new THREE.Color(def.primaryColor).offsetHSL(0, 0.02, 0.05);
-      const armorColor = new THREE.Color(def.accentColor).offsetHSL(0, 0.02, 0.03);
-      out[id] = {
-        uniform: new THREE.MeshStandardMaterial({
-          color: uniformColor,
-          roughness: 0.82,
-          metalness: 0.08,
-        }),
-        armor: new THREE.MeshStandardMaterial({
-          color: armorColor,
-          roughness: 0.64,
-          metalness: id === 'heavy' ? 0.42 : 0.22,
-        }),
-        helmet: new THREE.MeshStandardMaterial({
-          color: armorColor.clone().multiplyScalar(0.95),
-          roughness: 0.5,
-          metalness: 0.3,
-        }),
-      };
-    }
-    return out;
-  }
-
-  _buildSoldierModel(typeDef, enemyId, team = 'bravo', useTeamMats = false) {
-    const g = this.sharedGeoms;
-    const m = this.sharedMats;
-    const cm = useTeamMats
-      ? (this.teamMats[team] || this.teamMats.bravo)
-      : (this.classMats[typeDef.id] || this.classMats.rifleman);
-    const isHeavy = typeDef.id === 'heavy' || typeDef.id === 'boss';
-    const isRusher = typeDef.id === 'rusher' || typeDef.id === 'flanker';
-    const isMarksman = typeDef.id === 'marksman' || typeDef.id === 'sniper';
-
-    const hitMeshes = [];
-    const registerHitMesh = (mesh, hitbox) => {
-      mesh.userData = {
-        enemyId,
-        hitbox,
-        origHitbox: hitbox,
-        surface: SURFACE_TYPES.FLESH,
-      };
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      hitMeshes.push(mesh);
-      return mesh;
-    };
-
-    const root = new THREE.Group();
-    root.name = `enemy_${typeDef.id}_${enemyId}`;
-    root.scale.setScalar(typeDef.scale || 1.0);
-
-    const bodyPivot = new THREE.Group();
-    root.add(bodyPivot);
-
-    // Legs (children of bodyPivot, facing +Z)
-    const buildLeg = (sideSign) => {
-      const hipPivot = new THREE.Group();
-      hipPivot.position.set(sideSign * (isHeavy ? 0.135 : 0.115), 0.86, 0);
-
-      const thigh = registerHitMesh(new THREE.Mesh(g.thigh, cm.uniform), 'limb');
-      thigh.position.set(0, -0.20, 0);
-      hipPivot.add(thigh);
-
-      const thighPouch = new THREE.Mesh(g.thighPouch, m.gearDark);
-      thighPouch.position.set(sideSign * 0.088, -0.22, 0.01);
-      thighPouch.castShadow = true;
-      hipPivot.add(thighPouch);
-
-      const kneePivot = new THREE.Group();
-      kneePivot.position.set(0, -0.41, 0);
-      hipPivot.add(kneePivot);
-
-      const kneePad = new THREE.Mesh(g.kneePad, m.gearDark);
-      kneePad.position.set(0, 0.0, 0.062);
-      kneePad.castShadow = true;
-      kneePivot.add(kneePad);
-
-      const shin = registerHitMesh(new THREE.Mesh(g.shin, cm.uniform), 'limb');
-      shin.position.set(0, -0.20, 0);
-      kneePivot.add(shin);
-
-      const bootUpper = registerHitMesh(new THREE.Mesh(g.bootUpper, m.boot), 'limb');
-      bootUpper.position.set(0, -0.39, 0.02);
-      kneePivot.add(bootUpper);
-
-      const bootSole = new THREE.Mesh(g.bootSole, m.boot);
-      bootSole.position.set(0, -0.435, 0.048);
-      bootSole.castShadow = true;
-      kneePivot.add(bootSole);
-
-      bodyPivot.add(hipPivot);
-      return { hipPivot, kneePivot };
-    };
-
-    const leftLeg = buildLeg(1);
-    const rightLeg = buildLeg(-1);
-
-    // Torso pivot sits on hips for realistic crouch lean, twist, and hit flinch.
-    const torsoPivot = new THREE.Group();
-    torsoPivot.position.set(0, 0.88, 0);
-    bodyPivot.add(torsoPivot);
-
-    const pelvis = registerHitMesh(new THREE.Mesh(g.pelvis, cm.armor), 'torso');
-    pelvis.position.set(0, 0.02, 0);
-    torsoPivot.add(pelvis);
-
-    const buckle = new THREE.Mesh(g.beltBuckle, m.gunmetal);
-    buckle.position.set(0, 0.02, 0.115);
-    torsoPivot.add(buckle);
-
-    const chestScaleX = isHeavy ? 1.2 : 1.0;
-    const chestScaleZ = isHeavy ? 1.22 : 1.0;
-    const chest = registerHitMesh(new THREE.Mesh(g.chest, cm.uniform), 'torso');
-    chest.position.set(0, 0.30, 0);
-    chest.scale.set(chestScaleX, isHeavy ? 1.05 : 1.0, chestScaleZ);
-    torsoPivot.add(chest);
-
-    const plateFront = registerHitMesh(new THREE.Mesh(g.plateFront, cm.armor), 'torso');
-    plateFront.position.set(0, 0.31, isHeavy ? 0.135 : 0.112);
-    plateFront.scale.set(isHeavy ? 1.18 : 1.0, isHeavy ? 1.08 : 1.0, 1.0);
-    torsoPivot.add(plateFront);
-
-    const plateBack = registerHitMesh(new THREE.Mesh(g.plateBack, cm.armor), 'torso');
-    plateBack.position.set(0, 0.31, isHeavy ? -0.135 : -0.112);
-    plateBack.scale.set(isHeavy ? 1.18 : 1.0, isHeavy ? 1.08 : 1.0, 1.0);
-    torsoPivot.add(plateBack);
-
-    const pack = new THREE.Mesh(g.pack, m.gearDark);
-    pack.position.set(0, 0.31, isHeavy ? -0.20 : -0.165);
-    pack.scale.set(isHeavy ? 1.25 : 0.92, isHeavy ? 1.15 : 0.95, isHeavy ? 1.28 : 0.9);
-    pack.castShadow = true;
-    torsoPivot.add(pack);
-
-    // Front tactical mag pouches on plate carrier
-    for (let i = -1; i <= 1; i++) {
-      const pouch = new THREE.Mesh(g.pouch, m.gearDark);
-      pouch.position.set(i * 0.088, 0.21, isHeavy ? 0.18 : 0.15);
-      pouch.castShadow = true;
-      torsoPivot.add(pouch);
-    }
-
-    if (isHeavy) {
-      const collar = registerHitMesh(new THREE.Mesh(g.heavyCollar, cm.armor), 'torso');
-      collar.position.set(0, 0.56, 0.0);
-      torsoPivot.add(collar);
-    }
-
-    // Shoulder pads
-    const padGeom = isHeavy ? g.heavyShoulderPad : g.shoulderPad;
-    const padOffsetX = isHeavy ? 0.295 : 0.24;
-    const leftPad = registerHitMesh(new THREE.Mesh(padGeom, cm.armor), 'torso');
-    leftPad.position.set(padOffsetX, 0.48, 0);
-    torsoPivot.add(leftPad);
-
-    const rightPad = registerHitMesh(new THREE.Mesh(padGeom, cm.armor), 'torso');
-    rightPad.position.set(-padOffsetX, 0.48, 0);
-    torsoPivot.add(rightPad);
-
-    const neck = new THREE.Mesh(g.neck, m.skinDark);
-    neck.position.set(0, 0.55, 0.01);
-    torsoPivot.add(neck);
-
-    // Head & tactical combat helmet
-    const headPivot = new THREE.Group();
-    headPivot.position.set(0, 0.68, 0.015);
-    torsoPivot.add(headPivot);
-
-    const headMesh = registerHitMesh(new THREE.Mesh(g.head, m.skinDark), 'head');
-    headMesh.scale.set(0.95, 1.06, 1.0);
-    headPivot.add(headMesh);
-
-    const jawMask = registerHitMesh(new THREE.Mesh(g.jawMask, m.gearDark), 'head');
-    jawMask.position.set(0, -0.068, 0.075);
-    headPivot.add(jawMask);
-
-    // Tactical comms ear cups
-    const earL = registerHitMesh(new THREE.Mesh(g.earCup, m.gearDark), 'head');
-    earL.position.set(0.145, -0.01, -0.01);
-    headPivot.add(earL);
-    const earR = registerHitMesh(new THREE.Mesh(g.earCup, m.gearDark), 'head');
-    earR.position.set(-0.145, -0.01, -0.01);
-    headPivot.add(earR);
-
-    // Helmet shell + rim + NVG mount + chinstrap
-    const helmet = registerHitMesh(new THREE.Mesh(g.helmetShell, cm.helmet), 'head');
-    helmet.position.set(0, 0.032, -0.008);
-    helmet.scale.set(1.04, 1.02, 1.08);
-    headPivot.add(helmet);
-
-    const helmetRim = new THREE.Mesh(g.helmetRim, m.gearDark);
-    helmetRim.position.set(0, 0.042, -0.008);
-    helmetRim.scale.set(1.04, 1.0, 1.08);
-    headPivot.add(helmetRim);
-
-    const nvgMount = new THREE.Mesh(g.nvgMount, m.gunmetal);
-    nvgMount.position.set(0, 0.11, 0.175);
-    headPivot.add(nvgMount);
-
-    const chinstrap = new THREE.Mesh(g.chinstrap, m.gearDark);
-    chinstrap.position.set(0, -0.105, 0.02);
-    headPivot.add(chinstrap);
-
-    // Visor / goggles with class-specific glow strip for instant silhouette readability
-    const visorFrame = registerHitMesh(new THREE.Mesh(g.visor, m.visorDark), 'head');
-    visorFrame.position.set(0, 0.028, 0.125);
-    headPivot.add(visorFrame);
-
-    if (useTeamMats) {
-      const stripMat = team === 'alpha' ? m.visorBlue : (isMarksman ? m.visorAmber : m.visorRed);
-      const strip = new THREE.Mesh(g.visorGlowStrip, stripMat);
-      strip.position.set(0, 0.028, 0.16);
-      headPivot.add(strip);
-    } else if (isRusher || isMarksman || isHeavy) {
-      const stripMat = isRusher ? m.visorRed : isMarksman ? m.visorAmber : m.visorHeavy;
-      const strip = new THREE.Mesh(g.visorGlowStrip, stripMat);
-      strip.position.set(0, 0.028, 0.16);
-      strip.scale.set(isHeavy ? 0.85 : 1.0, isHeavy ? 0.65 : 1.0, 1.0);
-      headPivot.add(strip);
-    }
-
-    // Gun rig mounted on torso right shoulder pocket so aiming pitch aligns cleanly
-    const gunPivot = new THREE.Group();
-    gunPivot.position.set(-0.20, 0.36, 0.16);
-    torsoPivot.add(gunPivot);
-
-    const gunMat = isMarksman ? m.weaponTan : m.gunmetal;
-    const stock = new THREE.Mesh(g.stock, isMarksman ? m.weaponTan : m.gearDark);
-    stock.position.set(0, -0.01, -0.14);
-    stock.castShadow = true;
-    gunPivot.add(stock);
-
-    const receiver = new THREE.Mesh(g.receiver, gunMat);
-    receiver.position.set(0, 0.01, 0.09);
-    receiver.scale.set(isHeavy ? 1.3 : 1.0, isHeavy ? 1.2 : 1.0, isRusher ? 0.8 : 1.0);
-    receiver.castShadow = true;
-    gunPivot.add(receiver);
-
-    const grip = new THREE.Mesh(g.pistolGrip, m.gearDark);
-    grip.position.set(0, -0.08, 0.02);
-    grip.rotation.x = 0.25;
-    gunPivot.add(grip);
-
-    const handguard = new THREE.Mesh(g.handguard, isMarksman ? m.weaponTan : m.metalDark);
-    handguard.position.set(0, 0.012, isRusher ? 0.29 : isMarksman ? 0.38 : 0.35);
-    handguard.scale.set(isHeavy ? 1.3 : 1.0, isHeavy ? 1.25 : 1.0, isRusher ? 0.62 : isMarksman ? 1.22 : 0.95);
-    handguard.castShadow = true;
-    gunPivot.add(handguard);
-
-    const mag = new THREE.Mesh(
-      isHeavy ? g.heavyBoxMag : g.rifleMag,
-      isHeavy ? cm.armor : m.gearDark
-    );
-    mag.position.set(0, isHeavy ? -0.11 : -0.10, isRusher ? 0.15 : 0.18);
-    mag.rotation.x = isHeavy ? 0 : 0.18;
-    mag.scale.set(1.0, isMarksman ? 0.6 : 1.0, 1.0);
-    mag.castShadow = true;
-    gunPivot.add(mag);
-
-    const barrelGeom = isRusher ? g.barrelShort : isMarksman ? g.barrelLong : g.barrelMid;
-    const barrelLen = isRusher ? 0.22 : isMarksman ? 0.56 : 0.36;
-    const barrelZ = (isRusher ? 0.36 : isMarksman ? 0.52 : 0.48) + barrelLen * 0.5;
-    const barrel = new THREE.Mesh(barrelGeom, m.metalDark);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.02, barrelZ - 0.14);
-    barrel.castShadow = true;
-    gunPivot.add(barrel);
-
-    // Class-distinct optic / scope
-    if (isMarksman) {
-      const scope = new THREE.Mesh(g.scopeTube, m.metalDark);
-      scope.rotation.x = Math.PI / 2;
-      scope.position.set(0, 0.088, 0.18);
-      scope.castShadow = true;
-      gunPivot.add(scope);
-
-      const bipodL = new THREE.Mesh(g.bipodLeg, m.metalDark);
-      bipodL.position.set(0.045, -0.05, 0.52);
-      bipodL.rotation.set(1.25, 0, -0.25);
-      gunPivot.add(bipodL);
-      const bipodR = new THREE.Mesh(g.bipodLeg, m.metalDark);
-      bipodR.position.set(-0.045, -0.05, 0.52);
-      bipodR.rotation.set(1.25, 0, 0.25);
-      gunPivot.add(bipodR);
-    } else {
-      const optic = new THREE.Mesh(g.opticBase, m.gearDark);
-      optic.position.set(0, 0.075, isHeavy ? 0.10 : 0.13);
-      optic.scale.set(isHeavy ? 1.15 : 0.9, 0.9, isHeavy ? 1.45 : 0.9);
-      gunPivot.add(optic);
-    }
-
-    const muzzleTipZ = isRusher ? 0.56 : isMarksman ? 0.96 : 0.72;
-    const muzzleAnchor = new THREE.Object3D();
-    muzzleAnchor.position.set(0, 0.02, muzzleTipZ);
-    gunPivot.add(muzzleAnchor);
-
-    // Additive crossed-plane muzzle flash
-    const muzzleFlashGroup = new THREE.Group();
-    muzzleFlashGroup.position.set(0, 0, 0.08);
-    muzzleFlashGroup.visible = false;
-    const flashMat = this.muzzleFlashMat.clone();
-    const fp1 = new THREE.Mesh(g.muzzleFlashPlane, flashMat);
-    const fp2 = new THREE.Mesh(g.muzzleFlashCore, flashMat);
-    fp2.rotation.y = Math.PI / 2;
-    fp2.rotation.z = Math.PI / 2;
-    fp2.position.z = 0.09;
-    const fp3 = new THREE.Mesh(g.muzzleFlashPlane, flashMat);
-    fp3.rotation.y = Math.PI / 4;
-    muzzleFlashGroup.add(fp1, fp2, fp3);
-    muzzleAnchor.add(muzzleFlashGroup);
-
-    // Sniper telegraph laser (world-space, attached to scene) + muzzle glint (marksman only)
-    let laserMesh = null;
-    let glintMesh = null;
-    if (isMarksman) {
-      laserMesh = new THREE.Mesh(g.laserBeam, this.laserMat.clone());
-      laserMesh.visible = false;
-      laserMesh.frustumCulled = false;
-      this.scene.add(laserMesh);
-
-      glintMesh = new THREE.Mesh(g.glintPlane, this.glintMat.clone());
-      glintMesh.position.set(0, 0.088, 0.34);
-      glintMesh.visible = false;
-      gunPivot.add(glintMesh);
-    }
-
-    // Articulated Arms (posed gripping rifle stock/pistol grip & forward handguard)
-    const buildArm = (sideSign) => {
-      const armPivot = new THREE.Group();
-      armPivot.position.set(sideSign * (isHeavy ? 0.29 : 0.24), 0.43, 0.02);
-
-      const upper = registerHitMesh(new THREE.Mesh(g.upperArm, cm.uniform), 'limb');
-      upper.position.set(0, -0.12, 0.0);
-      armPivot.add(upper);
-
-      const elbowPivot = new THREE.Group();
-      elbowPivot.position.set(0, -0.25, 0.0);
-      armPivot.add(elbowPivot);
-
-      const elbowPad = new THREE.Mesh(g.elbowPad, m.gearDark);
-      elbowPad.position.set(0, 0, -0.02);
-      elbowPivot.add(elbowPad);
-
-      const forearm = registerHitMesh(new THREE.Mesh(g.forearm, cm.uniform), 'limb');
-      forearm.position.set(0, -0.12, 0.02);
-      elbowPivot.add(forearm);
-
-      const glove = registerHitMesh(new THREE.Mesh(g.glove, m.gearDark), 'limb');
-      glove.position.set(0, -0.26, 0.04);
-      elbowPivot.add(glove);
-
-      torsoPivot.add(armPivot);
-      return { armPivot, elbowPivot };
-    };
-
-    const rightArm = buildArm(-1);
-    const leftArm = buildArm(1);
-
-    // Base weapon-holding arm pose
-    rightArm.armPivot.rotation.set(-0.95, 0.08, -0.12);
-    rightArm.elbowPivot.rotation.set(-0.62, 0, 0.14);
-    leftArm.armPivot.rotation.set(-1.12, -0.58, 0.18);
-    leftArm.elbowPivot.rotation.set(-0.48, 0, -0.18);
-
-    // World-space floating health bar (hidden until damaged, shown for 2.5s)
-    const hpGroup = new THREE.Group();
-    hpGroup.position.set(0, 2.16, 0);
-    hpGroup.visible = false;
-
-    const hpBgMat = new THREE.MeshBasicMaterial({
-      color: 0x0b0f14,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const hpBg = new THREE.Mesh(g.hpBg, hpBgMat);
-    hpGroup.add(hpBg);
-
-    const hpFillMat = new THREE.MeshBasicMaterial({
-      color: 0x4ade80,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const hpFill = new THREE.Mesh(g.hpFill, hpFillMat);
-    hpFill.position.set(0, 0, 0.005);
-    hpGroup.add(hpFill);
-    root.add(hpGroup);
-
-    return {
-      root,
-      bodyPivot,
-      torsoPivot,
-      headPivot,
-      gunPivot,
-      muzzleAnchor,
-      muzzleFlashGroup,
-      flashMat,
-      laserMesh,
-      glintMesh,
-      leftLeg,
-      rightLeg,
-      leftArm,
-      rightArm,
-      hpGroup,
-      hpBgMat,
-      hpFill,
-      hpFillMat,
-      hitMeshes,
-    };
+  setBotSkin(enemyId, skinDef = null) {
+    const bot = this.enemiesById.get(enemyId);
+    if (!bot || !bot.model) return false;
+    applySkin(bot.model, skinDef);
+    const totalScale = bot.model.baseScale * bot.model.heightScale;
+    bot.rigScale = totalScale;
+    bot.height = ENEMY_BASE_HEIGHT * totalScale;
+    bot.radius = ENEMY_BASE_RADIUS * totalScale * Math.max(0.92, Math.min(1.22, bot.model.buildScale || 1.0));
+    this._hitMeshesDirty = true;
+    return true;
   }
 
   reset() {
@@ -1096,7 +551,19 @@ export class EnemyManager {
   _spawnTDMBot(identity, archDef, team, idx) {
     const enemyId = this.nextEnemyId++;
     const spawn = this.getTeamSpawnPoint(team, this.lastPlayerPos);
-    const model = this._buildSoldierModel(archDef, enemyId, team, true);
+    const skinDef = this.defaultSkinResolver
+      ? this.defaultSkinResolver({ enemyId, typeDef: archDef, team, mode: 'tdm', identity })
+      : null;
+    const model = buildSoldierRig({
+      assets: this.rigAssets,
+      scene: this.scene,
+      typeDef: archDef,
+      enemyId,
+      team,
+      useTeamMats: true,
+      skinDef,
+    });
+    const rigScale = model.baseScale * model.heightScale;
     const startX = Number.isFinite(spawn.x) ? spawn.x : 0;
     const startZ = Number.isFinite(spawn.z) ? spawn.z : (team === 'alpha' ? 20 : -24);
     const surf = getSurfaceHeightAt(startX, startZ, spawn.y || 0, this.mapData);
@@ -1129,10 +596,13 @@ export class EnemyManager {
       maxHealth: archDef.maxHealth,
       pos: new THREE.Vector3(startX, startY, startZ),
       vel: new THREE.Vector3(),
+      actualVel: new THREE.Vector3(),
+      groundSurface: surf?.surface || SURFACE_TYPES.CONCRETE,
       yaw,
       aimPitch: 0,
-      radius: ENEMY_BASE_RADIUS * (archDef.scale || 1.0),
-      height: ENEMY_BASE_HEIGHT * (archDef.scale || 1.0),
+      rigScale,
+      radius: ENEMY_BASE_RADIUS * rigScale * Math.max(0.92, Math.min(1.22, model.buildScale || 1.0)),
+      height: ENEMY_BASE_HEIGHT * rigScale,
 
       // Match stats
       kills: 0,
@@ -1203,6 +673,7 @@ export class EnemyManager {
       hpBarTimer: 0,
 
       // Animation
+      loco: createLocomotionState(),
       stridePhase: Math.random() * Math.PI * 2,
       crouchAmount: 0,
       flinchAmount: 0,
@@ -1232,6 +703,9 @@ export class EnemyManager {
     bot.health = bot.maxHealth;
     bot.pos.set(sx, sy, sz);
     bot.vel.set(0, 0, 0);
+    if (bot.actualVel) bot.actualVel.set(0, 0, 0);
+    else bot.actualVel = new THREE.Vector3();
+    bot.groundSurface = surf?.surface || SURFACE_TYPES.CONCRETE;
     bot.yaw = bot.team === 'alpha' ? Math.PI : 0;
     bot.aimPitch = 0;
     bot.spawnProtTimer = 1.5;
@@ -1273,10 +747,25 @@ export class EnemyManager {
     bot.firstShotPending = true;
     bot.recoilBloom = 0;
 
+    resetLocomotionState(bot.loco);
     bot.model.root.position.set(sx, sy, sz);
     bot.model.root.rotation.y = bot.yaw;
     bot.model.bodyPivot.position.y = 0;
     bot.model.bodyPivot.rotation.set(0, 0, 0);
+    if (bot.model.hips) {
+      bot.model.hips.position.set(0, HUMANOID_SPEC.hipY, 0);
+      bot.model.hips.rotation.set(0, 0, 0);
+    }
+    if (bot.model.spine) {
+      bot.model.spine.position.set(0, HUMANOID_SPEC.spineOffsetY, 0);
+      bot.model.spine.rotation.set(0, 0, 0);
+    }
+    bot.model.leftLeg.hipPivot.rotation.set(0, 0, 0);
+    bot.model.leftLeg.kneePivot.rotation.set(0, 0, 0);
+    bot.model.leftLeg.anklePivot?.rotation.set(0, 0, 0);
+    bot.model.rightLeg.hipPivot.rotation.set(0, 0, 0);
+    bot.model.rightLeg.kneePivot.rotation.set(0, 0, 0);
+    bot.model.rightLeg.anklePivot?.rotation.set(0, 0, 0);
     bot.model.hpFill.scale.x = 1;
     bot.model.hpFill.position.x = 0;
     bot.model.hpFillMat.color.setHex(0x4ade80);
@@ -1284,7 +773,8 @@ export class EnemyManager {
     bot.model.muzzleFlashGroup.visible = false;
 
     for (const mesh of bot.model.hitMeshes) {
-      mesh.userData = { enemyId: bot.id, hitbox: mesh.userData.origHitbox || 'torso', surface: SURFACE_TYPES.FLESH };
+      const origHitbox = mesh.userData.origHitbox || 'torso';
+      mesh.userData = { enemyId: bot.id, hitbox: origHitbox, origHitbox, surface: SURFACE_TYPES.FLESH };
     }
     this._hitMeshesDirty = true;
   }
@@ -1374,7 +864,19 @@ export class EnemyManager {
     const spawn = overrideSpawn || this._pickSpawnPoint(playerFeetPos, playerEyePos);
     const enemyId = this.nextEnemyId++;
 
-    const model = this._buildSoldierModel(typeDef, enemyId);
+    const skinDef = this.defaultSkinResolver
+      ? this.defaultSkinResolver({ enemyId, typeDef, team: 'bravo', mode: 'survival' })
+      : null;
+    const model = buildSoldierRig({
+      assets: this.rigAssets,
+      scene: this.scene,
+      typeDef,
+      enemyId,
+      team: 'bravo',
+      useTeamMats: false,
+      skinDef,
+    });
+    const rigScale = model.baseScale * model.heightScale;
     const startX = Number.isFinite(spawn.x) ? spawn.x : 0;
     const startZ = Number.isFinite(spawn.z) ? spawn.z : -20;
     const surf = getSurfaceHeightAt(startX, startZ, spawn.y || 0, this.mapData);
@@ -1416,10 +918,13 @@ export class EnemyManager {
       maxHealth: scaledMaxHp,
       pos: new THREE.Vector3(startX, startY, startZ),
       vel: new THREE.Vector3(),
+      actualVel: new THREE.Vector3(),
+      groundSurface: surf?.surface || SURFACE_TYPES.CONCRETE,
       yaw: yawToPlayer,
       aimPitch: 0,
-      radius: ENEMY_BASE_RADIUS * (typeDef.scale || 1.0),
-      height: ENEMY_BASE_HEIGHT * (typeDef.scale || 1.0),
+      rigScale,
+      radius: ENEMY_BASE_RADIUS * rigScale * Math.max(0.92, Math.min(1.22, model.buildScale || 1.0)),
+      height: ENEMY_BASE_HEIGHT * rigScale,
 
       kills: 0,
       deaths: 0,
@@ -1489,6 +994,7 @@ export class EnemyManager {
       hpBarTimer: 0,
 
       // Animation
+      loco: createLocomotionState(),
       stridePhase: Math.random() * Math.PI * 2,
       crouchAmount: 0,
       flinchAmount: 0,
@@ -1509,17 +1015,7 @@ export class EnemyManager {
 
   _removeEnemyFromScene(enemy) {
     if (!enemy?.model) return;
-    if (enemy.model.root && enemy.model.root.parent) {
-      enemy.model.root.parent.remove(enemy.model.root);
-    }
-    if (enemy.model.laserMesh && enemy.model.laserMesh.parent) {
-      enemy.model.laserMesh.parent.remove(enemy.model.laserMesh);
-    }
-    enemy.model.flashMat?.dispose();
-    enemy.model.hpBgMat?.dispose();
-    enemy.model.hpFillMat?.dispose();
-    if (enemy.model.laserMesh?.material) enemy.model.laserMesh.material.dispose();
-    if (enemy.model.glintMesh?.material) enemy.model.glintMesh.material.dispose();
+    disposeSoldierRig(enemy.model);
   }
 
   getHitMeshes() {
@@ -2175,9 +1671,30 @@ export class EnemyManager {
     enemy.model.bodyPivot.rotation.x = enemy.deathPitchDir * (eased * (Math.PI * 0.48) - bounce);
     enemy.model.bodyPivot.rotation.z = enemy.deathFallDir * eased * 0.26;
     enemy.model.bodyPivot.position.y = lerp(0, 0.14, eased);
-    enemy.model.torsoPivot.rotation.x = lerp(enemy.model.torsoPivot.rotation.x, 0, dt * 8);
+    if (enemy.model.hips) {
+      enemy.model.hips.position.x = lerp(enemy.model.hips.position.x, 0, dt * 8);
+      enemy.model.hips.position.y = lerp(enemy.model.hips.position.y, HUMANOID_SPEC.hipY, dt * 8);
+      enemy.model.hips.rotation.x = lerp(enemy.model.hips.rotation.x, 0, dt * 8);
+      enemy.model.hips.rotation.y = lerp(enemy.model.hips.rotation.y, 0, dt * 8);
+      enemy.model.hips.rotation.z = lerp(enemy.model.hips.rotation.z, 0, dt * 8);
+    }
+    if (enemy.model.spine) {
+      enemy.model.spine.rotation.x = lerp(enemy.model.spine.rotation.x, 0, dt * 8);
+      enemy.model.spine.rotation.y = lerp(enemy.model.spine.rotation.y, 0, dt * 8);
+      enemy.model.spine.rotation.z = lerp(enemy.model.spine.rotation.z, 0, dt * 8);
+    } else {
+      enemy.model.torsoPivot.rotation.x = lerp(enemy.model.torsoPivot.rotation.x, 0, dt * 8);
+    }
     enemy.model.leftLeg.hipPivot.rotation.x = lerp(enemy.model.leftLeg.hipPivot.rotation.x, 0.18, dt * 8);
+    enemy.model.leftLeg.kneePivot.rotation.x = lerp(enemy.model.leftLeg.kneePivot.rotation.x, 0.12, dt * 8);
+    if (enemy.model.leftLeg.anklePivot) {
+      enemy.model.leftLeg.anklePivot.rotation.x = lerp(enemy.model.leftLeg.anklePivot.rotation.x, 0.16, dt * 8);
+    }
     enemy.model.rightLeg.hipPivot.rotation.x = lerp(enemy.model.rightLeg.hipPivot.rotation.x, -0.1, dt * 8);
+    enemy.model.rightLeg.kneePivot.rotation.x = lerp(enemy.model.rightLeg.kneePivot.rotation.x, 0.08, dt * 8);
+    if (enemy.model.rightLeg.anklePivot) {
+      enemy.model.rightLeg.anklePivot.rotation.x = lerp(enemy.model.rightLeg.anklePivot.rotation.x, 0.12, dt * 8);
+    }
 
     // Sink smoothly into ground after persist duration
     const persistLimit = this.mode === 'tdm' ? 1.5 : BODY_PERSIST_SEC;
@@ -2775,9 +2292,22 @@ export class EnemyManager {
       this.mapData.bounds
     );
 
+    // Track actual post-collision displacement velocity so bots against walls don't run in place
+    if (!enemy.actualVel) enemy.actualVel = new THREE.Vector3();
+    const rawActualVx = (enemy.pos.x - prevX) / Math.max(0.001, dt);
+    const rawActualVz = (enemy.pos.z - prevZ) / Math.max(0.001, dt);
+    const velAlpha = clamp(dt * 18, 0, 1);
+    enemy.actualVel.x = lerp(enemy.actualVel.x, rawActualVx, velAlpha);
+    enemy.actualVel.z = lerp(enemy.actualVel.z, rawActualVz, velAlpha);
+
     const surf = getSurfaceHeightAt(enemy.pos.x, enemy.pos.z, enemy.pos.y, this.mapData);
     const targetY = Number.isFinite(surf?.y) ? surf.y : 0;
-    enemy.pos.y = lerp(enemy.pos.y, targetY, clamp(dt * 14, 0, 1));
+    enemy.groundSurface = surf?.surface || SURFACE_TYPES.CONCRETE;
+    if (Math.abs(targetY - enemy.pos.y) < 0.035) {
+      enemy.pos.y = targetY;
+    } else {
+      enemy.pos.y = lerp(enemy.pos.y, targetY, clamp(dt * 28, 0, 1));
+    }
 
     // Smooth facing rotation (aims toward LKP/virtual aim point or movement direction)
     let desiredYaw = enemy.yaw;
@@ -2815,8 +2345,8 @@ export class EnemyManager {
       if (enemy.model.glintMesh) enemy.model.glintMesh.visible = false;
     }
 
-    // Update articulated soldier pose & world-space health bar
-    this._animateSoldier(enemy, dt, playerEyePos);
+    // Update articulated soldier pose, 2-bone leg IK & world-space health bar
+    this._animateSoldier(enemy, dt, playerEyePos, playerYaw);
   }
 
   _followPathStep(enemy, speed, _dt) {
@@ -3197,74 +2727,36 @@ export class EnemyManager {
     enemy.model.glintMesh.scale.setScalar(0.9 + enemy.sniperChargeTimer * 1.0);
   }
 
-  _animateSoldier(enemy, dt, playerEyePos) {
-    const m = enemy.model;
-    m.root.position.set(enemy.pos.x, enemy.pos.y + (enemy.jumpOffsetY || 0), enemy.pos.z);
-    m.root.rotation.y = enemy.yaw;
+  _animateSoldier(enemy, dt, playerEyePos, playerYaw = null) {
+    updateSoldierLocomotion(enemy, dt, this.elapsedSec, playerEyePos, {
+      onFootPlant: (bot, _side, running, isLanding, footWorldPos) => {
+        if (!playerEyePos || !footWorldPos) return;
+        const dx = footWorldPos.x - playerEyePos.x;
+        const dz = footWorldPos.z - playerEyePos.z;
+        const dist = Math.hypot(dx, dz);
+        const surface = bot.groundSurface || SURFACE_TYPES.CONCRETE;
 
-    const speed = Math.hypot(enemy.vel.x, enemy.vel.z);
-    const moveRatio = clamp(speed / Math.max(1, enemy.typeDef.speed), 0, 1.3);
-    if (moveRatio > 0.08) {
-      enemy.stridePhase += dt * (4.8 + moveRatio * 6.8);
-    } else {
-      enemy.stridePhase += dt * 1.8;
-    }
+        if (this.vfxManager && typeof this.vfxManager.spawnFootstepDust === 'function' && dist <= 26) {
+          this.vfxManager.spawnFootstepDust(footWorldPos, surface, running || isLanding);
+        }
 
-    const walkAmp = moveRatio * 0.62;
-    const legSwing = Math.sin(enemy.stridePhase) * walkAmp;
-    const kneeBendL = Math.max(0, -Math.sin(enemy.stridePhase + 0.5)) * walkAmp * 0.95;
-    const kneeBendR = Math.max(0, Math.sin(enemy.stridePhase + 0.5)) * walkAmp * 0.95;
-    const breathe = Math.sin(this.elapsedSec * 2.2 + enemy.id) * 0.014;
-
-    // Crouch posture
-    const crouch = enemy.crouchAmount;
-    const bob = moveRatio > 0.1 ? Math.abs(Math.sin(enemy.stridePhase)) * 0.045 * moveRatio : 0;
-    m.bodyPivot.position.y = -crouch * 0.30 + bob;
-    m.bodyPivot.rotation.set(0, 0, 0);
-
-    // Legs stride + crouch bend
-    m.leftLeg.hipPivot.rotation.x = legSwing - crouch * 0.74;
-    m.leftLeg.kneePivot.rotation.x = kneeBendL + crouch * 1.32;
-    m.rightLeg.hipPivot.rotation.x = -legSwing - crouch * 0.74;
-    m.rightLeg.kneePivot.rotation.x = kneeBendR + crouch * 1.32;
-
-    // Torso lean + hit flinch
-    const reloadDip = enemy.state === AI_STATE.RELOAD ? 0.24 : 0;
-    const sprintLean = moveRatio > 0.65 && !enemy.hasLos ? 0.18 : moveRatio * 0.08;
-    const torsoLeanX = sprintLean + crouch * 0.20 + reloadDip - enemy.flinchAmount * 0.24;
-    m.torsoPivot.rotation.x = torsoLeanX;
-    m.torsoPivot.rotation.z = enemy.flinchAmount * 0.12 * (enemy.id % 2 === 0 ? 1 : -1);
-    m.torsoPivot.position.y = 0.88 + breathe;
-
-    // Counter-pitch head, rifle, and arms so crouch lean never aims the barrel into the ground
-    const aimComp = enemy.state === AI_STATE.RELOAD ? 0 : -(sprintLean + crouch * 0.20);
-    m.headPivot.rotation.x = enemy.aimPitch * 0.65 + aimComp * 0.8 + enemy.flinchAmount * 0.18;
-
-    // Gun pitch & recoil kickback
-    m.gunPivot.rotation.x =
-      enemy.aimPitch + aimComp + (enemy.state === AI_STATE.RELOAD ? 0.48 : 0) - enemy.gunKick * 0.08;
-    m.gunPivot.position.z = 0.16 - enemy.gunKick * 0.07;
-
-    // Arm micro-animation during stride / reload
-    const reloadRightX = enemy.state === AI_STATE.RELOAD ? -0.58 : -0.95;
-    const reloadLeftZ = enemy.state === AI_STATE.RELOAD ? -0.45 : 0.18;
-    m.rightArm.armPivot.rotation.x = reloadRightX + enemy.aimPitch * 0.65 + aimComp * 0.7 - enemy.gunKick * 0.06;
-    m.leftArm.armPivot.rotation.x = -1.12 + enemy.aimPitch * 0.65 + aimComp * 0.7 + (enemy.state === AI_STATE.RELOAD ? 0.35 : 0);
-    m.leftArm.armPivot.rotation.z = reloadLeftZ;
-
-    // Subtle floating health bar (ONLY visible for 2.5s after taking damage)
-    if (enemy.hpBarTimer > 0) {
-      enemy.hpBarTimer -= dt;
-      m.hpGroup.visible = enemy.hpBarTimer > 0;
-      if (m.hpGroup.visible) {
-        const fade = enemy.hpBarTimer < 0.5 ? enemy.hpBarTimer / 0.5 : 1.0;
-        m.hpBgMat.opacity = 0.78 * fade;
-        m.hpFillMat.opacity = 0.94 * fade;
-        m.hpGroup.position.y = 2.16 - crouch * 0.32;
-        m.hpGroup.lookAt(playerEyePos);
-      }
-    } else if (m.hpGroup.visible) {
-      m.hpGroup.visible = false;
-    }
+        if (
+          this.soundEngine &&
+          typeof this.soundEngine.playBotFootstep === 'function' &&
+          dist <= 18 &&
+          (isLanding || this.elapsedSec - this._lastFootstepAudioSec >= 0.05)
+        ) {
+          let pan = 0;
+          if (Number.isFinite(playerYaw) && dist > 0.25) {
+            const rightX = Math.cos(playerYaw);
+            const rightZ = -Math.sin(playerYaw);
+            pan = clamp((dx * rightX + dz * rightZ) / dist, -1, 1);
+          }
+          const heavy = bot.typeId === 'heavy' || bot.typeId === 'boss';
+          this.soundEngine.playBotFootstep(surface, running || isLanding, dist, pan, heavy);
+          this._lastFootstepAudioSec = this.elapsedSec;
+        }
+      },
+    });
   }
 }
