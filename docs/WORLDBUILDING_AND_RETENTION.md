@@ -44,7 +44,7 @@
 - **Built-in Brag Cards:** End-of-round `TAPE EJECTED — BEST WAVE X` stamps and funny gamertag kill toasts naturally invite clips/screenshots.
 
 ### Anti-Patterns to Reject
-- ❌ Lore dumps, codex screens, or "Archive / Logs" tabs players never click during a 4-minute break.
+- ❌ Mandatory lore dumps, codex walls, or unskippable log tabs before hitting Play (the shipped **`TAPE CASES`** archive tab is strictly optional off the main play path).
 - ❌ Unskippable intros or camera fly-throughs before crosshair control.
 - ❌ Forced slang (*"no cap"*, *"rizz"*, *"skibidi"*) — dry 1979 deadpan is timeless.
 - ❌ Grimdark mil-sim jargon (*"neutralize hostile asset"*).
@@ -71,16 +71,18 @@ One 80×80m compound, three escalating phases of **The 1979 Dustline Incident**:
 | 2. `night` | **MIDNIGHT RAID** | Hour 03:17 — Blackout Intercept | Free; unlocks `midnight_signal` | `"Power's out. The tape deck isn't. Keep moving."` | Someone inside North Command pushed transmitter output into the red. |
 | 3. `sandstorm` | **RED SANDSTORM** | Hour 06:42 — Carrier Redline | Wave 3 clear / 1st TDM win / `100 CR` (unlocks `sandstorm_hazmat`) | `"Visibility: zero. Static: loud. Somebody's still broadcasting."` | The dish is pulling iron dust straight at the compound. *Who turned the dial past 10?* |
 
-### Survival Wave Escalation (`survival` — Waves 1 → 5 → 10+)
-The 3-card Perk Draft (`src/perks.js`) is framed as **"Field Requisition — Pick 1 before the next burst."**
-- **Wave 1 (`rifleman`):** Routine audit — light resistance in the Central Courtyard.
-- **Wave 2 (`rusher` / `BREACHER`):** Reel speed doubled — flank alleys heat up.
-- **Wave 3 (`marksman` / `MARKSMAN`):** Overwatch joins. Clearing Wave 3 unlocks **`sandstorm` / RED SANDSTORM**.
-- **Wave 4 (`heavy` / `JUGGERNAUT`):** Bakelite armor deployed — North Command is stalling.
-- **Wave 5 (`boss` / `WARLORD` — Station Director, `560 HP`, `750 score`):** Side A climax. Defeating him drops **`gold_master_tape`** (*"Archival grade. Handle with envy."*) — framed as pulling a *copy*, not the real Reel-00.
+### Survival Wave Escalation (`survival` — 5 Selectable Tapes, Waves 1 → 5 → 10+)
+Survival now runs through **5 selectable cassette storylines (`TAPES 01–05`, `src/storylines.js`)** — each pairing a deadpan workplace/sci-fi scenario with its own 2-speaker `BanterQueue` exchanges, wave archetype twists, weighted field drops (`src/drops.js`), custom Wave 5/10+ boss override, between-wave Requisition Slip `perkMemos` footnotes, and rubber-stamped Case File ending with `PLAY NEXT TAPE` chaining. Tape 05 (*Reel-00: The Exit Interview*) also triggers a live Wave 5 atmosphere shift to `sandstorm` (`bossAtmosphereShift`).
+
+The 3-card Perk Draft (`src/perks.js`) is framed as punched-hole **"Field Requisition Slips — Pick 1 before the next burst."**
+- **Wave 1 (`rifleman`):** Routine opener — light resistance in the Central Courtyard.
+- **Wave 2 (`rusher` / `BREACHER`):** Tempo ramps — flank alleys heat up (heavy-themed Tape 04 introduces heavies early here).
+- **Wave 3 (`marksman` / `MARKSMAN`):** Overwatch joins. Clearing Wave 3 unlocks **`sandstorm` / RED SANDSTORM** (and gates Tape 03 / Tape 04 progression).
+- **Wave 4 (`heavy` / `JUGGERNAUT`):** Bakelite armor escalates before Side A climax.
+- **Wave 5 (`boss` — per-tape boss, `560 HP` base × tape `hpMult`):** Side A climax. Defeating Wave 5 drops **`gold_master_tape`** (*"Archival grade. Handle with envy."*) — framed as pulling a *copy*, not the real Reel-00.
 - **Waves 6–9 (Side B — The Flip):** Threat escalates as the tape flips; the radar keeps turning.
-- **Wave 10+ (Encore Loop):** Every 5th wave (`10, 15, 20...`), the Station Director rebroadcasts louder.
-- **End-of-Run Stamp:** Defeat always closes on a crisp cassette stamp: **`TAPE EJECTED — BEST WAVE X`**.
+- **Wave 10+ (Encore Loop):** Every 5th wave (`10, 15, 20...`), each tape's Encore boss rebroadcasts louder (`encoreName`, `encoreHpMult`, `encoreSpeedMult`).
+- **End-of-Run Stamp:** Defeat/completion stamps a rubber-stamped **Case File Dossier** (`playStampSlam`) with each tape's `endingStamp` / `sideBStamp` (e.g., `REPO DENIED | REEL-00 STILL WARM`, `REEL-00 CLEARED | STATUS: AUTO-REVERSING`).
 
 ### How 4v4 TDM Fits In (`tdm`)
 - Every **4:00 match** (**first to 35 kills**, `2.5s` respawn) is **one C-4 tape reel broadcast window** before auto-reverse kicks in.
@@ -201,22 +203,28 @@ The 3-card Perk Draft (`src/perks.js`) is framed as **"Field Requisition — Pic
 
 ---
 
-## 5. Low-Cost Implementation Checklist (Ordered by Retention ROI vs. Effort)
+## 5. Implementation Status (All Phases Shipped)
 
-### P0 — Do First (Hours, Huge Feel & Retention Lift)
-- [ ] **1. Centralize Radio Quip Bank** (`src/quips.js`, new ~120-line string module) — Paste Section 3 verbatim; expose lightweight `pickQuip(category, key)` helper with anti-repeat.
-- [ ] **2. Wire Auto-Dismissing HUD Toasts** (`src/hud.js` / `src/main.js`) — Fire ≤12-word toasts for Wave 1–6+ start/clear, Station Director intro/50%/20%/defeat, TDM start/lead-change/end, killstreaks, and drop pickups. Never block controls.
-- [ ] **3. Stamp End-of-Round Cassette Result & 1-Click Replay** (`src/hud.js` / `index.html`) — Show `TAPE EJECTED — BEST WAVE X` (Survival) or `SIDE A SECURED` / `BRAVO KEPT THE REEL` (TDM) above the instant replay button.
-- [ ] **4. Rename Daily Contracts to "SHIFT MEMOS"** (`index.html` / `src/hud.js`) — Label copy only; zero logic changes to `CONTRACT_POOL` in `src/meta.js`.
-- [ ] **5. Add Perk Sub-Winks & Weapon Taglines** (`src/perks.js` / `src/hud.js`) — Add 1-line `wink` strings to `PERK_DEFS` cards and Armory weapon labels (read during decompression moments).
+### P0 — Core Worldbuilding & Micro-Narrative (Shipped)
+- [x] **1. Centralized Radio Quip Bank** (`src/quips.js`) — TDM, scorestreaks, drops, weapons, perks, skins, map intros, gamertag winks & Easter eggs with anti-repeat `pickQuip()`.
+- [x] **2. Auto-Dismissing Priority Radio Toast** (`src/hud.js` / `src/main.js`) — Single-slot non-blocking toast with cast portrait slots & mobile safe-zone placement.
+- [x] **3. End-of-Round Cassette Stamps & 1-Click Replay** (`src/hud.js` / `index.html`) — Rubber-stamped Case File dossier in Survival (`endingStamp` / `sideBStamp`) + `SIDE A SECURED` / `BRAVO KEPT THE REEL` in TDM.
+- [x] **4. Daily Contracts Renamed to "SHIFT MEMOS"** (`index.html` / `src/hud.js`).
+- [x] **5. Perk Sub-Winks & Weapon Taglines** (`src/perks.js` / `src/hud.js`) — Shown on punched-hole Requisition Slips and Armory loadouts.
 
-### P1 — High-Shareability Polish (Quick Wins, Zero Asset Bloat)
-- [ ] **6. Skin × Map & Boss Reactive Checks** (`src/main.js`) — Easter Eggs #4 (`gold_master_tape` vs. Boss), #5 (`desert_cosmonaut` on `night`), and #6 (`sandstorm_hazmat` on `sandstorm`).
-- [ ] **7. East Watchtower Morse Code Beacon** (`src/map.js`) — Easter Egg #3: replace the `night` beacon sine toggle with a tiny `DUST79` Morse bit array.
-- [ ] **8. Rare Gamertag Toast Winks** (`src/main.js` / `src/gamertags.js`) — Easter Egg #8: 10% chance toast on first kill/death for `on_trackpad`, `lagging_irl`, `static_tv`, `zero_ping`, `fps_drop`.
-- [ ] **9. Shootable Incident Counter Signboard** (`src/map.js`) — Easter Egg #1: single `CanvasTexture` decal near player spawn that reacts to bullet hits.
+### P1 — High-Shareability Polish (Shipped)
+- [x] **6. Skin × Map & Boss Reactive Checks** (`src/main.js`) — Easter Eggs #4 (`gold_master_tape` vs. Boss), #5 (`desert_cosmonaut` on `night`), and #6 (`sandstorm_hazmat` on `sandstorm`).
+- [x] **7. East Watchtower Morse Code Beacon** (`src/map.js`) — Easter Egg #3: `DUST79` Morse pattern on `night`.
+- [x] **8. Rare Gamertag Toast Winks** (`src/main.js` / `src/gamertags.js`) — Easter Egg #8.
+- [x] **9. Shootable Incident Counter Signboard** (`src/map.js`) — Easter Egg #1.
 
-### P2 — Nice-to-Have Secret Club Extras
-- [ ] **10. Dev Console '79 Banner + `window.dustlinePing()`** (`src/main.js`) — Easter Egg #9 (5 lines).
-- [ ] **11. 45s Idle Menu Cassette Whir** (`src/audio.js`) — Easter Egg #7 (Web Audio synth noise burst + low-pass blip).
-- [ ] **12. Shootable DTMF `7-9-1-9` Keypad + `+25 CR` Bonus** (`src/map.js` + `src/audio.js` + `src/meta.js`) — Easter Egg #2 (guard one-time bonus inside `dustline_ops_save_v1` via `try/catch`).
+### P2 — Secret Club Extras (Shipped)
+- [x] **10. Dev Console '79 Banner + `window.dustlinePing()`** (`src/main.js`) — Easter Egg #9.
+- [x] **11. 45s Idle Menu Cassette Whir** (`src/audio.js`) — Easter Egg #7.
+- [x] **12. Shootable DTMF `7-9-1-9` Keypad + `+25 CR` Bonus** (`src/map.js` + `src/audio.js` + `src/meta.js`) — Easter Egg #2.
+
+### Phase 2 — 5-Tape Survival Storylines & 1979 Bureau UI/UX Overhaul (Shipped)
+- [x] **13. 5 Selectable Survival Storylines (`TAPES 01–05`, `src/storylines.js`)** — *The Leased Espresso* (`DL-79-01`), *Haunted Hold Music* (`DL-79-02`), *Wrong Planet, Still on the Clock* (`DL-79-03`), *Red Sandstorm: The Audit* (`DL-79-04`), and *Reel-00: The Exit Interview* (`DL-79-00`). Includes custom wave composition twists (`buildTapeWaveComposition`), per-tape bosses/skins/HP/speed multipliers, weighted field drops (`src/drops.js`), `fogDensityMult`, and Tape 05's live Wave 5 shift to `sandstorm` (`bossAtmosphereShift`).
+- [x] **14. 5 Recurring Cast Voices & Zero-Pause `BanterQueue` (`src/storylines.js` + `src/audio.js`)** — `[DIR]` Director Vance, `[HR]` D. Marlowe, `[INT]` Toby "Tape" Kerr, `[COS]` Cmdr. K. Volkov, and `[INS]` A. Phipps with inline SVG stamp portraits, 2-speaker priority-preempting banter cadence (2.7s / 0.12s gap / 3.1s), and throttled Web Audio voice blips (`playVoiceBlip`).
+- [x] **15. Decompression Story Payoffs (`src/hud.js` + `src/meta.js`)** — Between-wave Requisition Slip `perkMemos` footnotes, end-of-tape rubber-stamped Case File dossier (`playStampSlam`) with `PLAY NEXT TAPE` chaining, persistent `storyProgress` (`tapes`, `unlockedTapes`, `stampsCollected`, `unlockedBeats`), and the optional **`TAPE CASES`** archive tab with 5 Swiss/TDK inline SVG J-cards.
+- [x] **16. 1979 Desert Radar Bureau UI/UX & Typography Overhaul (`index.html`, `styles.css`, `src/skinPreview.js`, `src/audio.js`)** — Zero glassmorphism (`0` `backdrop-filter`), local bundled `@fontsource/archivo-black`, `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`, `@fontsource/courier-prime`, bolted stencil plaque, right-side tactile **Cassette Deck** rack (`playTapeClick`), Bakelite CRT radar & masking-tape wave tag, Braun VU-meter health bezel, mechanical flip-counter ammo readout, punched-hole Requisition Slips, and warm tungsten cream-stage 3D Operator preview turntable.

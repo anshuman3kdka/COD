@@ -22,15 +22,36 @@ export class FieldDropManager {
     this.stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   }
 
-  maybeSpawn(worldPos, isBoss = false, chanceBonus = 0) {
+  maybeSpawn(worldPos, isBoss = false, chanceBonus = 0, weights = null) {
     if (!worldPos) return null;
     if (!isBoss && Math.random() > 0.22 + chanceBonus) return null;
 
-    // Boss drops always grant high-value buff; regulars roll weighted table
+    // Boss drops always grant high-value buff; regulars roll weighted table (optionally customized per Tape)
     let type = 'ammo';
     const r = Math.random();
     if (isBoss) {
       type = r < 0.5 ? 'insta_kill' : 'double_pts';
+    } else if (weights && typeof weights === 'object') {
+      const wAmmo = Math.max(0, Number(weights.ammo) || 0);
+      const wMed = Math.max(0, Number(weights.medkit) || 0);
+      const wDbl = Math.max(0, Number(weights.double_pts) || 0);
+      const wInsta = Math.max(0, Number(weights.insta_kill) || 0);
+      const total = wAmmo + wMed + wDbl + wInsta;
+      if (total > 0) {
+        const pick = r * total;
+        if (pick < wAmmo) type = 'ammo';
+        else if (pick < wAmmo + wMed) type = 'medkit';
+        else if (pick < wAmmo + wMed + wDbl) type = 'double_pts';
+        else type = 'insta_kill';
+      } else if (r < 0.36) {
+        type = 'ammo';
+      } else if (r < 0.68) {
+        type = 'medkit';
+      } else if (r < 0.87) {
+        type = 'double_pts';
+      } else {
+        type = 'insta_kill';
+      }
     } else if (r < 0.36) {
       type = 'ammo';
     } else if (r < 0.68) {
@@ -41,6 +62,10 @@ export class FieldDropManager {
       type = 'insta_kill';
     }
     return this.spawn(worldPos, type);
+  }
+
+  maybeSpawnDrop(worldPos, { isBoss = false, chanceBonus = 0, weights = null } = {}) {
+    return this.maybeSpawn(worldPos, isBoss, chanceBonus, weights);
   }
 
   spawn(worldPos, type = 'ammo') {

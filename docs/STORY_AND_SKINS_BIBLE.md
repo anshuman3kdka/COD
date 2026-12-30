@@ -25,8 +25,26 @@
 | `sandstorm` | **RED SANDSTORM** | Red haze storm (Wave 3 / TDM win / 100 CR; unlocks `sandstorm_hazmat`) |
 
 ### Modes
+- **Wave Survival (`survival`, default):** 5 selectable cassette storylines (**TAPES 01–05**, `src/storylines.js`), escalating waves with per-tape twists, punched-hole Requisition Slip perk drafts (with tape memo footnotes), weighted field drops, unique Wave 5/10+ bosses, and rubber-stamped Case File dossiers with `PLAY NEXT TAPE` chaining.
 - **4v4 TDM (`tdm`):** First to 35 kills or 4:00 clock, 2.5s respawn, **Alpha** (friendly, cyan accents) vs. **Bravo** (enemy, red-amber accents).
-- **Wave Survival (`survival`):** Escalating waves, roguelite perks, field drops, **Station Director** boss every 5th wave.
+
+### Recurring Story Cast (`STORY_CAST` in `src/storylines.js`)
+| Badge | Name | Role | Accent | Voice Blip |
+|---|---|---|---|---|
+| `[DIR]` | **Director Vance** (`DIRECTOR`) | East Watchtower PA | `#c23b2b` | Sawtooth (`165 Hz`) |
+| `[HR]` | **D. Marlowe** (`DISPATCH`) | Night-Shift HR & Dispatch | `#4e6c75` | Square (`290 Hz`) |
+| `[INT]` | **Toby "Tape" Kerr** (`TOBY`) | Unpaid Cassette Intern | `#4f8c7a` | Triangle (`520 Hz`) |
+| `[COS]` | **Cmdr. K. Volkov** (`VOLKOV`) | Lost Orbital Surveyor | `#d8632d` | Sine (`640 Hz`) |
+| `[INS]` | **A. Phipps** (`PHIPPS`) | Insurance Adjuster & PA | `#3a3631` | Square (`210 Hz`) |
+
+### Five Selectable Survival Tapes (`STORY_TAPES` in `src/storylines.js`)
+| Tape | Serial | Title | Map | Boss (Side A / Encore) | Unlock | Ending Stamp |
+|---|---|---|---|---|---|---|
+| **01** | `DL-79-01` | **THE LEASED ESPRESSO** | `dustline` | `REPO SUPERVISOR VANCE` / `SENIOR REPO VANCE` (`station_director`) | Free | `REPO DENIED \| REEL-00 STILL WARM` |
+| **02** | `DL-79-02` | **HAUNTED HOLD MUSIC** | `night` | `CUSTOMER SERVICE UNIT 9` / `TIER-2 ESCALATION` (`midnight_signal`) | Free | `HUNG UP \| CALLER ID: "1977-MOON"` |
+| **03** | `DL-79-03` | **WRONG PLANET, STILL ON THE CLOCK** | `night` | `COMMANDER VOLKOV` / `FLAG-PLANTING VOLKOV` (`desert_cosmonaut`) | Wave 3 (01/02) / `120 CR` / ad trial | `LUNAR STATUS: UNVERIFIED \| HATCH FOUND` |
+| **04** | `DL-79-04` | **RED SANDSTORM: THE AUDIT** | `sandstorm` | `LEAD AUDITOR PHIPPS` / `INTERNAL AFFAIRS PHIPPS` (`sandstorm_hazmat`) | Wave 3 (03) / `200 CR` / ad trial | `CLAIM DENIED \| VAULT UNSEALED: REEL-00` |
+| **05** | `DL-79-00` | **REEL-00: THE EXIT INTERVIEW** | `dustline` → `sandstorm` (W5) | `ARCHIVIST VANCE [GOLD MASTER]` / `THE RE-RUN` (`gold_master_tape`) | 2 Side A clears / `350 CR` / ad trial | `REEL-00 CLEARED \| STATUS: AUTO-REVERSING` |
 
 ### Weapons (`src/config.js`)
 - **MK4 Carbine** (`m4a1`) — Assault Rifle, 30 mag, 720 RPM
@@ -70,7 +88,11 @@
 ## 5. Summary of What Was Implemented
 - **`src/characterRig.js`:** Standardized `1.82m` humanoid rig, 11 material slots (`uniform`, `armor`, `helmet`, `gear`, `knee`, `glove`, `skin`, `boot`, `visor`, `visorGlow`, `accent`), toggleable part groups, and 15 hit-tagged attachment sockets.
 - **`src/characterLocomotion.js`:** Exact 2-bone analytical leg IK, grounded sole contact (`0.0000m`), actual-velocity stride lock, strafe/backpedal/crouch/slide/jump/landing, tactical sprint-carry, and foot-plant callbacks.
-- **`src/audio.js` & `src/vfx.js`:** Spatialized surface-aware bot footsteps + boot dust puffs.
+- **`src/storylines.js`:** 5 selectable Survival storylines (`TAPES 01–05`, `DL-79-01`..`DL-79-00`), 5 recurring cast voices with inline SVG portraits & voice profiles, 5 Swiss/TDK cassette J-card SVGs, zero-pause 2-speaker `BanterQueue` scheduler (`P0`–`P3`), `buildTapeWaveComposition()` wave twists, `perkMemos`, `bossAtmosphereShift`, and `isTapeUnlockedByRules()`.
+- **`src/quips.js`:** TDM, scorestreaks, field drops, weapons, perks, skin/map combos, gamertag winks & Easter eggs radio bank (legacy Survival wave/boss keys retained strictly as minimal fallback).
+- **`src/drops.js`:** `FieldDropManager.maybeSpawn()` extended with per-tape weighted drop tables.
+- **`src/audio.js` & `src/vfx.js`:** Spatialized surface-aware bot footsteps + boot dust puffs, plus tactile Bureau SFX (`playVoiceBlip`, `playTapeClick`, `playStampSlam`).
 - **`src/skins.js`:** All 10 procedural skins + cached `CanvasTexture` decals + `resolveBotSkin()` for Survival & TDM.
-- **`src/skinPreview.js` + `index.html` + `styles.css` + `src/hud.js`:** Live 3D rotating **OPERATORS** preview tab in the Armory (drag-to-spin, FRONT/SIDE/BACK/SPIN, Buy/Equip).
-- **`src/meta.js`, `src/weapons.js`, `src/main.js`:** Persistent skin unlocks/selection, first-person glove/sleeve sync, and boss/map auto-unlocks.
+- **`src/skinPreview.js`:** Warm 1979 tungsten cream-stage 3D rotating **OPERATORS** preview (anodized turntable, red-orange ring, drag-to-spin, `FRONT`/`SIDE`/`BACK`/`SPIN`, Buy/Equip).
+- **1979 Desert Radar Bureau UI/UX Overhaul (`index.html`, `styles.css`, `src/hud.js`, `src/main.js`, `package.json`):** Zero glassmorphism (`0` `backdrop-filter`), local bundled `@fontsource/archivo-black`, `@fontsource/ibm-plex-sans`, `@fontsource/ibm-plex-mono`, `@fontsource/courier-prime`, bolted stencil title plaque, right-side **Cassette Deck** rack, **TAPE CASES** archive tab, Braun VU-meter health bezel, mechanical flip-counter ammo readout, Bakelite CRT radar, punched-hole **Requisition Slips**, and rubber-stamped **Case File** end-of-tape dossier with `PLAY NEXT TAPE` chaining.
+- **`src/meta.js`, `src/weapons.js`, `src/main.js`:** Persistent `storyProgress` (unlocked tapes, best wave, Side A/B stamps, unlocked beats), skin unlocks/selection, first-person glove/sleeve sync, and boss/map/tape auto-unlocks.

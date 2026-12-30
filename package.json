@@ -15,9 +15,10 @@
     "preview": "vite preview --host 127.0.0.1 --port 8000"
   },
   "dependencies": {
-    "@fontsource/barlow-condensed": "^5.1.0",
-    "@fontsource/jetbrains-mono": "^5.1.0",
-    "@fontsource/rajdhani": "^5.1.0",
+    "@fontsource/archivo-black": "^5.1.0",
+    "@fontsource/courier-prime": "^5.1.0",
+    "@fontsource/ibm-plex-mono": "^5.1.0",
+    "@fontsource/ibm-plex-sans": "^5.1.0",
     "three": "0.170.0"
   },
   "devDependencies": {

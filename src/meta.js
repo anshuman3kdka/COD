@@ -132,6 +132,12 @@ function defaultState() {
     selectedMap: 'dustline',
     unlockedMaps: ['dustline', 'night'],
     easterEggs: {},
+    storyProgress: {
+      selectedTapeId: 'tape_01',
+      unlockedTapes: ['tape_01', 'tape_02'],
+      stampsCollected: 0,
+      tapes: {},
+    },
     upgrades: {
       vitality: 0,
       munitions: 0,
@@ -151,7 +157,7 @@ function defaultState() {
       quality: detectDefaultQuality(),
       damageNumbers: true,
       touchMode: 'auto',
-      gameMode: 'tdm',
+      gameMode: 'survival',
       difficulty: 'standard',
     },
     daily: buildDailyContracts(getTodayKey()),
@@ -212,6 +218,7 @@ class MetaStore {
           : ['dustline', 'night'],
         selectedMap: MAP_DEFS.some((m) => m.id === parsed.selectedMap) ? parsed.selectedMap : 'dustline',
         easterEggs: parsed.easterEggs && typeof parsed.easterEggs === 'object' ? { ...parsed.easterEggs } : {},
+        storyProgress: this._normalizeStoryProgress(parsed.storyProgress, base.storyProgress),
         daily: parsed.daily && Array.isArray(parsed.daily.items) ? parsed.daily : base.daily,
       };
     } catch {
@@ -455,6 +462,207 @@ class MetaStore {
     this.data.credits += val;
     this.save();
     return val;
+  }
+
+  _normalizeStoryProgress(raw, fallback) {
+    if (!raw || typeof raw !== 'object') return { ...fallback, unlockedTapes: [...fallback.unlockedTapes], tapes: {} };
+    const unlocked = Array.isArray(raw.unlockedTapes)
+      ? Array.from(new Set(['tape_01', 'tape_02', ...raw.unlockedTapes.filter((id) => typeof id === 'string' && id)]))
+      : ['tape_01', 'tape_02'];
+    const tapes = {};
+    if (raw.tapes && typeof raw.tapes === 'object') {
+      for (const [id, entry] of Object.entries(raw.tapes)) {
+        if (!entry || typeof entry !== 'object') continue;
+        tapes[id] = {
+          bestWave: Math.max(0, Math.floor(Number(entry.bestWave) || 0)),
+          completedSideA: Boolean(entry.completedSideA),
+          completedSideB: Boolean(entry.completedSideB),
+          runs: Math.max(0, Math.floor(Number(entry.runs) || 0)),
+          endingStamp: typeof entry.endingStamp === 'string' && entry.endingStamp ? entry.endingStamp : null,
+          unlockedBeats: Array.isArray(entry.unlockedBeats)
+            ? Array.from(new Set(entry.unlockedBeats.filter((b) => typeof b === 'string' && b)))
+            : [],
+        };
+      }
+    }
+    const stampsCollected = Object.values(tapes).reduce(
+      (sum, t) => sum + (t.completedSideA ? 1 : 0) + (t.completedSideB ? 1 : 0),
+      0
+    );
+    return {
+      selectedTapeId: typeof raw.selectedTapeId === 'string' && raw.selectedTapeId ? raw.selectedTapeId : 'tape_01',
+      unlockedTapes: unlocked,
+      stampsCollected,
+      tapes,
+    };
+  }
+
+  _ensureStoryProgress() {
+    if (!this.data.storyProgress || typeof this.data.storyProgress !== 'object') {
+      this.data.storyProgress = defaultState().storyProgress;
+    }
+    if (!Array.isArray(this.data.storyProgress.unlockedTapes)) {
+      this.data.storyProgress.unlockedTapes = ['tape_01', 'tape_02'];
+    }
+    if (!this.data.storyProgress.tapes || typeof this.data.storyProgress.tapes !== 'object') {
+      this.data.storyProgress.tapes = {};
+    }
+    return this.data.storyProgress;
+  }
+
+  getTapeState(tapeId) {
+    const sp = this._ensureStoryProgress();
+    const cur = sp.tapes[tapeId];
+    if (!cur) {
+      return {
+        bestWave: 0,
+        completedSideA: false,
+        completedSideB: false,
+        runs: 0,
+        endingStamp: null,
+        unlockedBeats: [],
+      };
+    }
+    return {
+      bestWave: cur.bestWave || 0,
+      completedSideA: Boolean(cur.completedSideA),
+      completedSideB: Boolean(cur.completedSideB),
+      runs: cur.runs || 0,
+      endingStamp: cur.endingStamp || null,
+      unlockedBeats: Array.isArray(cur.unlockedBeats) ? [...cur.unlockedBeats] : [],
+    };
+  }
+
+  isTapeUnlocked(tapeId, tapeDef = null) {
+    if (!tapeId) return false;
+    const sp = this._ensureStoryProgress();
+    if (sp.unlockedTapes.includes(tapeId)) return true;
+    const rule = tapeDef?.unlock;
+    if (!rule) return false;
+    if (rule.free) return true;
+    if (rule.prevAnyWave && Array.isArray(rule.prevIds) && rule.prevIds.length > 0) {
+      if (rule.prevIds.some((pid) => (sp.tapes[pid]?.bestWave || 0) >= rule.prevAnyWave)) {
+        return true;
+      }
+    }
+    if (rule.sideACount) {
+      const count = Object.values(sp.tapes).filter((t) => t?.completedSideA).length;
+      if (count >= rule.sideACount) return true;
+    }
+    return false;
+  }
+
+  unlockTape(tapeId) {
+    if (!tapeId) return false;
+    const sp = this._ensureStoryProgress();
+    if (sp.unlockedTapes.includes(tapeId)) return false;
+    sp.unlockedTapes.push(tapeId);
+    this.save();
+    return true;
+  }
+
+  selectOrBuyTape(tapeId, tapeDef = null) {
+    if (!tapeId) return { ok: false, bought: false, reason: 'missing' };
+    const sp = this._ensureStoryProgress();
+    if (this.isTapeUnlocked(tapeId, tapeDef)) {
+      if (!sp.unlockedTapes.includes(tapeId)) sp.unlockedTapes.push(tapeId);
+      sp.selectedTapeId = tapeId;
+      this.save();
+      return { ok: true, bought: false, equipped: true };
+    }
+    const cost = Math.max(0, Number(tapeDef?.unlock?.cost) || 0);
+    if (cost <= 0) {
+      return { ok: false, bought: false, reason: 'locked', cost: 0 };
+    }
+    if (this.data.credits < cost) {
+      return { ok: false, bought: false, reason: 'funds', cost };
+    }
+    this.data.credits -= cost;
+    sp.unlockedTapes.push(tapeId);
+    sp.selectedTapeId = tapeId;
+    this.save();
+    return { ok: true, bought: true };
+  }
+
+  recordTapeBeat(tapeId, beatId) {
+    if (!tapeId || !beatId) return false;
+    const sp = this._ensureStoryProgress();
+    if (!sp.tapes[tapeId]) {
+      sp.tapes[tapeId] = {
+        bestWave: 0,
+        completedSideA: false,
+        completedSideB: false,
+        runs: 0,
+        endingStamp: null,
+        unlockedBeats: [],
+      };
+    }
+    const list = sp.tapes[tapeId].unlockedBeats;
+    if (list.includes(beatId)) return false;
+    list.push(beatId);
+    this.save();
+    return true;
+  }
+
+  recordTapeRun(
+    tapeId,
+    {
+      wave = 1,
+      completedSideA = false,
+      completedSideB = false,
+      stamp = null,
+      nextTapeId = null,
+      bonusCredits = 0,
+    } = {}
+  ) {
+    if (!tapeId) {
+      return { newlyCompletedSideA: false, newlyCompletedSideB: false, newlyUnlockedTapeId: null, stampsCollected: 0 };
+    }
+    const sp = this._ensureStoryProgress();
+    if (!sp.tapes[tapeId]) {
+      sp.tapes[tapeId] = {
+        bestWave: 0,
+        completedSideA: false,
+        completedSideB: false,
+        runs: 0,
+        endingStamp: null,
+        unlockedBeats: [],
+      };
+    }
+    const entry = sp.tapes[tapeId];
+    const safeWave = Math.max(1, Math.floor(Number(wave) || 1));
+    entry.runs = (entry.runs || 0) + 1;
+    if (safeWave > (entry.bestWave || 0)) entry.bestWave = safeWave;
+
+    const newlyCompletedSideA = Boolean(completedSideA) && !entry.completedSideA;
+    const newlyCompletedSideB = Boolean(completedSideB) && !entry.completedSideB;
+    if (completedSideA) entry.completedSideA = true;
+    if (completedSideB) entry.completedSideB = true;
+    if (typeof stamp === 'string' && stamp) entry.endingStamp = stamp;
+
+    sp.stampsCollected = Object.values(sp.tapes).reduce(
+      (sum, t) => sum + (t?.completedSideA ? 1 : 0) + (t?.completedSideB ? 1 : 0),
+      0
+    );
+
+    let newlyUnlockedTapeId = null;
+    if (completedSideA && nextTapeId && !sp.unlockedTapes.includes(nextTapeId)) {
+      sp.unlockedTapes.push(nextTapeId);
+      newlyUnlockedTapeId = nextTapeId;
+    }
+
+    const reward = Math.max(0, Math.round(Number(bonusCredits) || 0));
+    if (reward > 0 && (newlyCompletedSideA || newlyCompletedSideB)) {
+      this.data.credits += reward;
+    }
+
+    this.save();
+    return {
+      newlyCompletedSideA,
+      newlyCompletedSideB,
+      newlyUnlockedTapeId,
+      stampsCollected: sp.stampsCollected,
+    };
   }
 
   claimEasterEgg(id, rewardCredits = 0) {

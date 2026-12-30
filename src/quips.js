@@ -1,63 +1,30 @@
 /**
  * Dustline Ops — Centralized 1979 Cassette-Futurism Radio Quip Bank
- * - Zero lore dumps, every line <= 12 words, PEGI-12 / Poki-safe.
+ * - Survival storylines (Cast of Voices, 5 Tapes, BanterQueue) live in src/storylines.js.
+ * - This bank owns TDM, scorestreaks, drops, skins, weapons, map intros, gamertags & Easter eggs.
  * - Distinct namespaces: scorestreaks.overcharge (COMBAT STIM) vs. drops.insta_kill (OVERCHARGE drop).
  */
 
 export const QUIPS = {
+  // @deprecated — Survival boss banter moved to src/storylines.js. Kept as minimal legacy fallback.
   boss: {
-    intro: [
-      'Testing, testing. Your shift has been terminated.',
-      'Outpost Dustline is now under new management.',
-      'Please hold while I disconnect your signal.',
-    ],
+    intro: ['Outpost Dustline is under new management.'],
     introGold: "Hey! That's my archival copy! Give it back!",
-    halfHp: [
-      'HR is going to hear about this.',
-      "Stop shooting the dish. It's leased.",
-      "Rude. That armor was waxed in '79.",
-    ],
-    enraged: [
-      'Fine! Switching to AM frequency and bad manners.',
-      'Overclocking the tubes. Stand clear, interns.',
-      'Dead air? Not on my payroll!',
-    ],
-    defeat: [
-      'Signal severed... wait. Why is the tape still spinning?',
-      'Keep the gold tape. It skips anyway.',
-      "We'll fix it in the rerun.",
-    ],
-    wave10Return: [
-      'Miss me? I pressed a B-side.',
-      'Back by unpopular demand. Roll tape.',
-      'Rewind complete. Same policy, louder speakers.',
-    ],
+    halfHp: ["Stop shooting the dish. It's leased."],
+    enraged: ['Overclocking the tubes. Stand clear, interns.'],
+    defeat: ["We'll fix it in the rerun."],
+    wave10Return: ['Back by unpopular demand. Roll tape.'],
   },
 
+  // @deprecated — Survival wave narrative moved to src/storylines.js. Kept as minimal legacy fallback.
   survival: {
     waveStart: {
-      1: "Clock in, Operator. Radar's humming, coffee's lukewarm.",
-      2: "Reel speed doubled. Hostiles didn't get the memo.",
-      3: 'Overwatch on the Watchtower. Mind your head.',
-      4: 'Bakelite armor deployed. Mind the heavy static.',
-      5: 'SIDE A COMPLETE. Management is leaving the booth.',
-      loop: [
-        'Looping Side B. Hostiles packed extra batteries.',
-        'Encore wave. Try not to scratch the reel.',
-        'Overtime authorized. No extra hazard pay.',
-      ],
+      1: 'Clock in, Operator. Tape rolling.',
+      loop: ['Side B rolling. Overtime authorized.'],
     },
     waveClear: {
-      1: 'Warmup logged. Nobody tripped over a cable.',
-      2: 'Clean sweep. Dustline stays on the air.',
-      3: 'Signal crisp. Storm wall rolling in soon.',
-      4: "Deck's clear. Someone important just hit Record.",
-      5: 'Tape stopped. Take a perk and breathe.',
-      loop: [
-        'Still broadcasting. Somehow.',
-        'Outpost intact. Insurance agent is stunned.',
-        "Rack up a perk. Next track's louder.",
-      ],
+      1: 'Wave cleared. Take a slip.',
+      loop: ['Deck clear. Pick a requisition.'],
     },
   },
 

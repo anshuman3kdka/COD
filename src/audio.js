@@ -15,6 +15,7 @@ export class SoundEngine {
     this.ambientTime = 0;
     this.heartbeatTimer = 0.25;
     this._activeTransients = new Set();
+    this._lastVoiceBlipAt = -999;
     this.initialized = false;
     // Defer AudioContext creation until first user gesture (avoids autoplay warnings)
   }
@@ -1446,6 +1447,116 @@ export class SoundEngine {
       freqEnd: 820,
       gain: 0.16,
       attack: 0.008,
+    });
+  }
+
+  /**
+   * Short Animal Crossing / Celeste-lite radio voice blip per cast character.
+   * Throttled (>=160ms) so rapid combat events never spam audio.
+   */
+  playVoiceBlip(profile = {}, stepIdx = 0) {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    if (now - this._lastVoiceBlipAt < 0.16) return;
+    this._lastVoiceBlipAt = now;
+
+    const wave = ['sine', 'triangle', 'square', 'sawtooth'].includes(profile.wave) ? profile.wave : 'triangle';
+    const baseFreq = Math.max(120, Math.min(1800, Number(profile.freq) || 420));
+    const stepShift = (stepIdx % 3) * 0.045;
+    const freqStart = baseFreq * (1 + stepShift + (Math.random() - 0.5) * 0.06);
+    const sweep = Number.isFinite(profile.sweep) ? profile.sweep : 1.12;
+    const freqEnd = Math.max(80, Math.min(2200, freqStart * sweep));
+    const dur = Math.max(0.042, Math.min(0.075, Number(profile.dur) || 0.055));
+    const gain = Math.max(0.04, Math.min(0.2, Number(profile.gain) || 0.13));
+
+    const out = this._createOutputChain(0, 0.9, 0.05);
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = Math.max(320, Math.min(2600, freqStart * 1.35));
+    filt.Q.value = 1.6;
+    filt.connect(out);
+
+    this._playTone({
+      type: wave,
+      dest: filt,
+      startTime: now,
+      duration: dur,
+      freqStart,
+      freqEnd,
+      gain,
+      attack: 0.004,
+    });
+  }
+
+  /**
+   * Crisp 35ms mechanical cassette switch detent click for tape & button presses.
+   */
+  playTapeClick() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.5, 0.03);
+    this._playNoiseBurst({
+      buffer: 'white',
+      dest: out,
+      startTime: now,
+      duration: 0.022,
+      filterType: 'bandpass',
+      freqStart: 2800,
+      freqEnd: 1600,
+      q: 3.4,
+      gain: 0.42,
+      attack: 0.001,
+    });
+    this._playTone({
+      type: 'triangle',
+      dest: out,
+      startTime: now + 0.006,
+      duration: 0.03,
+      freqStart: 260,
+      freqEnd: 110,
+      gain: 0.32,
+      attack: 0.002,
+    });
+  }
+
+  /**
+   * Heavy mechanical rubber-stamp thump for End-of-Tape Case File reveal.
+   */
+  playStampSlam() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.72, 0.1);
+    this._playTone({
+      type: 'sine',
+      dest: out,
+      startTime: now,
+      duration: 0.14,
+      freqStart: 145,
+      freqEnd: 46,
+      gain: 0.85,
+      attack: 0.003,
+    });
+    this._playNoiseBurst({
+      buffer: 'pink',
+      dest: out,
+      startTime: now,
+      duration: 0.065,
+      filterType: 'lowpass',
+      freqStart: 1200,
+      freqEnd: 320,
+      gain: 0.55,
+      attack: 0.002,
+    });
+    this._playNoiseBurst({
+      buffer: 'white',
+      dest: out,
+      startTime: now + 0.008,
+      duration: 0.03,
+      filterType: 'bandpass',
+      freqStart: 2100,
+      q: 2.2,
+      gain: 0.24,
+      attack: 0.001,
     });
   }
 }

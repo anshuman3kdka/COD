@@ -1094,11 +1094,54 @@ function wrapWithTeamAccent(baseSkinDef, team) {
   };
 }
 
+function applyBossTintOverride(baseSkinDef, bossTint) {
+  if (!baseSkinDef || !bossTint) return baseSkinDef;
+  const parseHex = (v) => {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string') {
+      const cleaned = v.trim().replace(/^#/, '');
+      const parsed = parseInt(cleaned, 16);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return null;
+  };
+  const visorHex =
+    typeof bossTint === 'object' ? parseHex(bossTint.visorGlow ?? bossTint.visor) : parseHex(bossTint);
+  const accentHex =
+    typeof bossTint === 'object' ? parseHex(bossTint.accent) ?? visorHex : visorHex;
+  if (visorHex === null && accentHex === null) return baseSkinDef;
+  return {
+    ...baseSkinDef,
+    colors: {
+      ...(baseSkinDef.colors || {}),
+      ...(visorHex !== null ? { visorGlow: visorHex } : {}),
+      ...(accentHex !== null ? { accent: accentHex } : {}),
+    },
+    materialProps: {
+      ...(baseSkinDef.materialProps || {}),
+      ...(visorHex !== null
+        ? { visorGlow: { ...(baseSkinDef.materialProps?.visorGlow || {}), emissive: visorHex, emissiveIntensity: 2.2 } }
+        : {}),
+      ...(accentHex !== null
+        ? { accent: { ...(baseSkinDef.materialProps?.accent || {}), emissive: accentHex, emissiveIntensity: 0.7 } }
+        : {}),
+    },
+  };
+}
+
 /**
  * Resolves the appropriate 1979 Cassette-Futurism skin for any spawned bot
  * across Survival waves and 4v4 TDM matches (with team-readable TDM visors/accents).
  */
-export function resolveBotSkin({ typeDef, team = 'bravo', mode = 'survival', mapId = 'dustline', enemyId = 0 } = {}) {
+export function resolveBotSkin({
+  typeDef,
+  team = 'bravo',
+  mode = 'survival',
+  mapId = 'dustline',
+  enemyId = 0,
+  tapeBossSkinId = null,
+  tapeBossTint = null,
+} = {}) {
   const id = typeDef?.id || 'rifleman';
 
   if (mode === 'tdm') {
@@ -1120,8 +1163,12 @@ export function resolveBotSkin({ typeDef, team = 'bravo', mode = 'survival', map
     return wrapWithTeamAccent(entry.skinDef, team);
   }
 
-  // Survival mode: map enemy role + map atmosphere flavor
+  // Survival mode: map enemy role + map atmosphere flavor (+ optional Tape Boss skin/tint)
   let skinId = 'cassette_tech';
+  if (typeDef?.isBoss && tapeBossSkinId && SKINS_BY_ID[tapeBossSkinId]) {
+    const baseBossSkin = SKINS_BY_ID[tapeBossSkinId].skinDef;
+    return applyBossTintOverride(baseBossSkin, tapeBossTint);
+  }
   if (id === 'rusher') {
     skinId = mapId === 'night' && enemyId % 3 === 0 ? 'midnight_signal' : 'reel_breacher';
   } else if (id === 'marksman') {
@@ -1135,5 +1182,6 @@ export function resolveBotSkin({ typeDef, team = 'bravo', mode = 'survival', map
     else if (mapId === 'sandstorm' && enemyId % 3 === 0) skinId = 'sandstorm_hazmat';
     else if (enemyId % 7 === 0) skinId = 'desert_cosmonaut';
   }
-  return (SKINS_BY_ID[skinId] || SKINS_BY_ID.cassette_tech).skinDef;
+  const resolved = (SKINS_BY_ID[skinId] || SKINS_BY_ID.cassette_tech).skinDef;
+  return typeDef?.isBoss ? applyBossTintOverride(resolved, tapeBossTint) : resolved;
 }

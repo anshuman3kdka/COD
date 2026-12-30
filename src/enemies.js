@@ -213,30 +213,51 @@ function distXZ(ax, az, bx, bz) {
   return Math.hypot(bx - ax, bz - az);
 }
 
-function buildWaveComposition(waveNumber) {
+function buildWaveComposition(waveNumber, tapeConfig = null) {
   const wave = Math.max(1, Math.floor(waveNumber || 1));
-  if (wave === 1) {
-    return ['rifleman', 'rifleman', 'rifleman', 'rusher', 'rifleman', 'rifleman'];
-  }
-  if (wave === 2) {
-    return [
-      'rifleman',
-      'rusher',
-      'rifleman',
-      'marksman',
-      'rifleman',
-      'rusher',
-      'rifleman',
-      'marksman',
-      'rifleman',
-    ];
+  const twist = tapeConfig?.waveTwist || null;
+
+  if (!twist) {
+    if (wave === 1) {
+      return ['rifleman', 'rifleman', 'rifleman', 'rusher', 'rifleman', 'rifleman'];
+    }
+    if (wave === 2) {
+      return [
+        'rifleman',
+        'rusher',
+        'rifleman',
+        'marksman',
+        'rifleman',
+        'rusher',
+        'rifleman',
+        'marksman',
+        'rifleman',
+      ];
+    }
   }
 
-  const total = Math.min(28, 6 + (wave - 1) * 3);
-  const heavies = Math.min(Math.floor(total * 0.2), 1 + Math.floor((wave - 3) * 0.7));
-  const marksmen = Math.min(Math.floor(total * 0.22), 2 + Math.floor((wave - 2) * 0.45));
-  const rushers = Math.min(Math.floor(total * 0.28), 2 + Math.floor((wave - 1) * 0.5));
-  const riflemen = Math.max(2, total - heavies - marksmen - rushers);
+  const sizeDelta = Number.isFinite(twist?.waveSizeDelta) ? Math.round(twist.waveSizeDelta) : 0;
+  const rusherW = Number.isFinite(twist?.rusherWeight) ? Math.max(0.2, twist.rusherWeight) : 1.0;
+  const marksmanW = Number.isFinite(twist?.marksmanWeight) ? Math.max(0.2, twist.marksmanWeight) : 1.0;
+  const heavyW = Number.isFinite(twist?.heavyWeight) ? Math.max(0.2, twist.heavyWeight) : 1.0;
+  const earlyHeavyWave = Number.isFinite(twist?.earlyHeavyWave) ? twist.earlyHeavyWave : 3;
+
+  const baseTotal = wave === 1 ? 6 : wave === 2 ? 9 : Math.min(28, 6 + (wave - 1) * 3);
+  const total = Math.max(5, Math.min(30, baseTotal + sizeDelta));
+
+  const heavies =
+    wave >= earlyHeavyWave
+      ? Math.min(Math.floor(total * 0.28), Math.max(1, Math.round((1 + Math.max(0, wave - earlyHeavyWave) * 0.7) * heavyW)))
+      : 0;
+  const marksmen =
+    wave >= 2
+      ? Math.min(Math.floor(total * 0.34), Math.max(1, Math.round((2 + (wave - 2) * 0.45) * marksmanW)))
+      : (marksmanW > 1.25 ? 1 : 0);
+  const rushers =
+    wave === 1
+      ? Math.min(Math.floor(total * 0.45), Math.max(1, Math.round(1 * rusherW)))
+      : Math.min(Math.floor(total * 0.42), Math.max(1, Math.round((2 + (wave - 1) * 0.5) * rusherW)));
+  const riflemen = Math.max(wave === 1 ? 2 : 1, total - heavies - marksmen - rushers);
 
   const pool = [];
   for (let i = 0; i < riflemen; i++) pool.push('rifleman');
@@ -269,7 +290,7 @@ function buildWaveComposition(waveNumber) {
     }
   }
 
-  // Boss wave every 5th wave: spawn a Warlord Juggernaut commander!
+  // Boss wave every 5th wave: spawn a Warlord / Tape Boss commander!
   if (wave % 5 === 0) {
     result.push('boss');
   }
@@ -382,6 +403,7 @@ export class EnemyManager {
 
     this.waveNumber = 0;
     this.totalWaveEnemies = 0;
+    this.activeTapeConfig = null;
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.spawnCursor = 0;
@@ -431,6 +453,7 @@ export class EnemyManager {
     this.onBotFragWarn = null;
     this.waveNumber = 0;
     this.totalWaveEnemies = 0;
+    this.activeTapeConfig = null;
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.spawnCursor = 0;
@@ -451,10 +474,11 @@ export class EnemyManager {
     this.botGrenades = [];
   }
 
-  startWave(waveNumber) {
+  startWave(waveNumber, tapeConfig = null) {
     this.mode = 'survival';
     this.waveNumber = Math.max(1, Math.floor(waveNumber || 1));
-    const composition = buildWaveComposition(this.waveNumber);
+    this.activeTapeConfig = tapeConfig || null;
+    const composition = buildWaveComposition(this.waveNumber, this.activeTapeConfig);
     this.spawnQueue = composition;
     this.totalWaveEnemies = composition.length;
     this.spawnTimer = 0.15;
@@ -860,12 +884,38 @@ export class EnemyManager {
   _spawnNextFromQueue(playerFeetPos, playerEyePos, overrideSpawn = null) {
     if (this.spawnQueue.length === 0) return null;
     const typeId = this.spawnQueue.shift();
-    const typeDef = ENEMY_TYPES[typeId] || ENEMY_TYPES.rifleman;
+    const baseTypeDef = ENEMY_TYPES[typeId] || ENEMY_TYPES.rifleman;
+    const bossCfg = typeId === 'boss' ? this.activeTapeConfig?.boss || null : null;
+    const isEncore = this.waveNumber >= 10;
+    const typeDef = bossCfg
+      ? {
+          ...baseTypeDef,
+          name: (isEncore && bossCfg.encoreName) ? bossCfg.encoreName : (bossCfg.name || baseTypeDef.name),
+          maxHealth: Math.max(
+            1,
+            Math.round(
+              baseTypeDef.maxHealth *
+                ((isEncore ? (bossCfg.encoreHpMult ?? bossCfg.hpMult) : bossCfg.hpMult) || 1)
+            )
+          ),
+          speed:
+            baseTypeDef.speed *
+            ((isEncore ? (bossCfg.encoreSpeedMult ?? bossCfg.speedMult) : bossCfg.speedMult) || 1),
+        }
+      : baseTypeDef;
     const spawn = overrideSpawn || this._pickSpawnPoint(playerFeetPos, playerEyePos);
     const enemyId = this.nextEnemyId++;
 
     const skinDef = this.defaultSkinResolver
-      ? this.defaultSkinResolver({ enemyId, typeDef, team: 'bravo', mode: 'survival' })
+      ? this.defaultSkinResolver({
+          enemyId,
+          typeDef,
+          team: 'bravo',
+          mode: 'survival',
+          tapeId: this.activeTapeConfig?.id || null,
+          tapeBossSkinId: bossCfg?.skinId || null,
+          tapeBossTint: bossCfg?.bossTint || null,
+        })
       : null;
     const model = buildSoldierRig({
       assets: this.rigAssets,

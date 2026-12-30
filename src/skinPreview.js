@@ -44,54 +44,62 @@ export class SkinPreviewRenderer {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
-      alpha: true,
+      alpha: false,
       powerPreference: 'default',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.24;
+    this.renderer.toneMappingExposure = 1.12;
 
     this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0xdcd3bc);
 
     this.camera = new THREE.PerspectiveCamera(34, w / Math.max(1, h), 0.1, 20);
     this.camera.position.set(0, 1.15, 3.45);
     this.camera.lookAt(0, 0.96, 0);
 
-    // 3-point retro studio lighting + soft front fill so visors, pouches & dials read crisply
-    const hemi = new THREE.HemisphereLight(0xfff4e2, 0x32404e, 1.35);
+    // Warm 1979 tungsten studio lighting against cream inspection stage
+    const hemi = new THREE.HemisphereLight(0xfff6e5, 0x8a7d66, 1.3);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xffe9c8, 2.25);
-    key.position.set(2.4, 3.4, 3.2);
+    const key = new THREE.DirectionalLight(0xfff0d4, 2.15);
+    key.position.set(2.4, 3.6, 3.2);
     this.scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0xf6f0e4, 1.25);
-    fill.position.set(-1.2, 1.5, 4.2);
+    const fill = new THREE.DirectionalLight(0xf3ebda, 1.05);
+    fill.position.set(-1.6, 1.6, 4.0);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0x88d4f2, 1.45);
-    rim.position.set(-2.5, 2.2, -2.5);
+    const rim = new THREE.DirectionalLight(0x9fb0aa, 1.15);
+    rim.position.set(-2.6, 2.2, -2.5);
     this.scene.add(rim);
 
-    // Turntable & subtle radar pedestal
+    // Warm anodized inspection turntable pedestal
     this.turntable = new THREE.Group();
     this.scene.add(this.turntable);
 
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.74, 0.06, 28),
-      new THREE.MeshStandardMaterial({ color: 0x1e252e, roughness: 0.6, metalness: 0.45 })
+      new THREE.CylinderGeometry(0.68, 0.75, 0.065, 32),
+      new THREE.MeshStandardMaterial({ color: 0x3a2d25, roughness: 0.72, metalness: 0.25 })
     );
-    base.position.y = -0.03;
+    base.position.y = -0.0325;
     this.turntable.add(base);
 
+    const plate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.61, 0.62, 0.014, 32),
+      new THREE.MeshStandardMaterial({ color: 0xc7c1b2, roughness: 0.58, metalness: 0.35 })
+    );
+    plate.position.y = 0.005;
+    this.turntable.add(plate);
+
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.64, 0.012, 8, 40),
-      new THREE.MeshBasicMaterial({ color: 0xf5a623, transparent: true, opacity: 0.7 })
+      new THREE.TorusGeometry(0.635, 0.013, 8, 44),
+      new THREE.MeshStandardMaterial({ color: 0xd94426, roughness: 0.45, metalness: 0.2 })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.005;
+    ring.position.y = 0.008;
     this.turntable.add(ring);
 
     // Build a single preview soldier rig
