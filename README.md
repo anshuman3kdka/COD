@@ -86,6 +86,8 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 
 > **Note:** Before uploading to **GameDistribution** or **GameMonetize**, replace `REPLACE_WITH_GD_GAME_ID` / `REPLACE_WITH_GM_GAME_ID` in `vite.config.js` with your real dashboard Game ID.
 
+> **GitHub Pages Auto-Deploy:** Pushes to `main` automatically run `npm ci && npm run build` and deploy the built `./dist` bundle to GitHub Pages via `.github/workflows/deploy-pages.yml` (using `base: './'` so assets resolve cleanly under `/COD/`).
+
 ## Portal Launch Roadmap
 
 1. **Pre-launch QA:** Playtest on itch.io / Newgrounds to tune TDM/wave pacing & time-to-first-kill.
