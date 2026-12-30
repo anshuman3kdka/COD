@@ -78,13 +78,15 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 <!-- AUTO-UPDATE:START -->
 ## Repository Status
 
-- **Last Updated:** 2026-12-30 17:45 UTC
-- **Total Commits:** 10
+- **Last Updated:** 2026-12-30 18:06 UTC
+- **Total Commits:** 12
 
 ### Recent Updates
 
 | Commit | Message | Author | Date |
 | :--- | :--- | :--- | :--- |
+| `ca4bc12` | Add worldbuilding quips, radio toast, Easter eggs, CrazyGames touch detection, and skin trial ad | anshuman3kdka | 2026-12-30 |
+| `9a2640c` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `abc059b` | Add grounded IK bot locomotion, 10 cassette-futurism skins, 3D Armory preview, and story bible | anshuman3kdka | 2026-12-30 |
 | `b233967` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `580aa3e` | docs: update README with 4v4 TDM, human-like bot AI, and SBMM | anshuman3kdka | 2026-12-30 |
@@ -93,6 +95,4 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 | `ccb2dcf` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-29 |
 | `4519b01` | feat: add 3D Call of Duty-inspired Three.js tactical FPS game | anshuman3kdka | 2026-12-29 |
 | `3f4685f` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-29 |
-| `57fff52` | chore: add self-updating README workflow | anshuman3kdka | 2026-12-29 |
-| `a8358f1` | Initial commit | Anshuman Pandey | 2026-12-30 |
 <!-- AUTO-UPDATE:END -->
