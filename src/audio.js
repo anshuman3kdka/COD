@@ -1364,4 +1364,88 @@ export class SoundEngine {
     this._playTone({ type: 'triangle', dest: out, startTime: now, duration: 0.09, freqStart: 392, freqEnd: 523, gain: 0.5, attack: 0.004 });
     this._playTone({ type: 'sine', dest: out, startTime: now + 0.07, duration: 0.18, freqStart: 587, freqEnd: 784, gain: 0.52, attack: 0.006 });
   }
+
+  /**
+   * Authentic dual-tone DTMF keypad beep for the 7-9-1-9 console Easter egg.
+   */
+  playDTMF(digit = '1') {
+    if (!this._isReady()) return;
+    const table = {
+      '1': [697, 1209],
+      '7': [852, 1209],
+      '9': [852, 1477],
+      '0': [941, 1336],
+    };
+    const pair = table[String(digit)] || table['1'];
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.34, 0.04);
+    this._playTone({ type: 'sine', dest: out, startTime: now, duration: 0.13, freqStart: pair[0], gain: 0.22, attack: 0.005 });
+    this._playTone({ type: 'sine', dest: out, startTime: now, duration: 0.13, freqStart: pair[1], gain: 0.22, attack: 0.005 });
+  }
+
+  /**
+   * 3-note retro voicemail chime after entering the full 7-9-1-9 DTMF code.
+   */
+  playDTMFSuccess() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.48, 0.16);
+    this._playTone({ type: 'triangle', dest: out, startTime: now, duration: 0.14, freqStart: 523.25, gain: 0.34, attack: 0.006 });
+    this._playTone({ type: 'triangle', dest: out, startTime: now + 0.14, duration: 0.14, freqStart: 659.25, gain: 0.34, attack: 0.006 });
+    this._playTone({ type: 'sine', dest: out, startTime: now + 0.28, duration: 0.32, freqStart: 783.99, gain: 0.42, attack: 0.008 });
+  }
+
+  /**
+   * Faint 2-note retro space telemetry ping (Desert Cosmonaut on Midnight Raid).
+   */
+  playTelemetryPing() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.36, 0.18);
+    this._playTone({ type: 'sine', dest: out, startTime: now, duration: 0.09, freqStart: 1320, gain: 0.26, attack: 0.004 });
+    this._playTone({ type: 'sine', dest: out, startTime: now + 0.12, duration: 0.14, freqStart: 1760, gain: 0.28, attack: 0.004 });
+  }
+
+  /**
+   * Subtle 2.6s cassette click + bandpass tape whir + quiet radio beep (45s idle menu).
+   */
+  playTapeWhir() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.32, 0.12);
+    // Cassette transport click
+    this._playNoiseBurst({
+      buffer: 'white',
+      dest: out,
+      startTime: now,
+      duration: 0.03,
+      filterType: 'bandpass',
+      freqStart: 2200,
+      q: 3.2,
+      gain: 0.35,
+    });
+    // Soft tape hiss/whir
+    this._playNoiseBurst({
+      buffer: 'pink',
+      dest: out,
+      startTime: now + 0.05,
+      duration: 2.35,
+      filterType: 'bandpass',
+      freqStart: 620,
+      freqEnd: 460,
+      q: 1.4,
+      gain: 0.14,
+    });
+    // Quiet low-pass radio beep at tail
+    this._playTone({
+      type: 'sine',
+      dest: out,
+      startTime: now + 2.42,
+      duration: 0.18,
+      freqStart: 880,
+      freqEnd: 820,
+      gain: 0.16,
+      attack: 0.008,
+    });
+  }
 }

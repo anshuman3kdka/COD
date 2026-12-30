@@ -154,6 +154,7 @@ export function buildCombatMap(scene, textureLib) {
   const animatedProps = [];
   const staticPointLights = [];
   const groundZones = [];
+  let activeAtmosphere = 'dustline';
 
   const mapGroup = new THREE.Group();
   mapGroup.name = 'OutpostDustlineMap';
@@ -1673,12 +1674,39 @@ export function buildCombatMap(scene, textureLib) {
   mapGroup.add(towerBeaconLight);
   staticPointLights.push(towerBeaconLight);
 
+  // Precomputed Morse code bit pattern for "DUST79" (unit = 0.16s, night map beacon Easter egg)
+  const MORSE_UNIT_SEC = 0.16;
+  const MORSE_DUST79 = (() => {
+    const code = { D: '-..', U: '..-', S: '...', T: '-', '7': '--...', '9': '----.' };
+    const bits = [];
+    const word = 'DUST79';
+    for (let i = 0; i < word.length; i++) {
+      const sym = code[word[i]] || '';
+      for (let j = 0; j < sym.length; j++) {
+        const len = sym[j] === '-' ? 3 : 1;
+        for (let k = 0; k < len; k++) bits.push(1);
+        if (j < sym.length - 1) bits.push(0); // intra-character gap
+      }
+      if (i < word.length - 1) {
+        bits.push(0, 0, 0); // character gap
+      }
+    }
+    bits.push(0, 0, 0, 0, 0, 0, 0); // word pause before repeat
+    return bits;
+  })();
+
   animatedProps.push({
     update(dt, elapsed) {
       radarPivot.rotation.y += dt * 1.15;
-      const on = Math.sin(elapsed * 3.1) > 0.1;
+      let on;
+      if (activeAtmosphere === 'night') {
+        const idx = Math.floor(elapsed / MORSE_UNIT_SEC) % MORSE_DUST79.length;
+        on = MORSE_DUST79[idx] === 1;
+      } else {
+        on = Math.sin(elapsed * 3.1) > 0.1;
+      }
       towerBeacon.visible = on;
-      towerBeaconLight.intensity = on ? 9 : 0;
+      towerBeaconLight.intensity = on ? (activeAtmosphere === 'night' ? 12 : 9) : 0;
     },
   });
 
@@ -1955,6 +1983,178 @@ export function buildCombatMap(scene, textureLib) {
   // straight down the central lane at the downed helicopter & North Command Building.
   const playerSpawn = { x: 0, y: 0, z: 19.2, yaw: 0 };
 
+  // ---------------------------------------------------------------------------
+  // 11. Interactive World Easter Eggs (Zero-Bloat CanvasTexture + Hitboxes)
+  // ---------------------------------------------------------------------------
+  let incidentSignHits = 0;
+  let incidentSignTex = null;
+  let incidentSignCanvas = null;
+  const incidentSignMeshGroup = new THREE.Group();
+
+  function drawIncidentSign(textLine, subLine, accent = '#f5a623') {
+    if (!incidentSignCanvas || !incidentSignTex) return;
+    const ctx = incidentSignCanvas.getContext('2d');
+    if (!ctx) return;
+    const w = incidentSignCanvas.width;
+    const h = incidentSignCanvas.height;
+    ctx.fillStyle = '#e5dcc8';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#3b2e22';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.fillStyle = '#2d2620';
+    ctx.fillRect(22, 22, w - 44, 52);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 28px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('OUTPOST DUSTLINE // 1979', w / 2, 48);
+    ctx.fillStyle = '#1f1a16';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText(subLine, w / 2, 114);
+    ctx.fillStyle = '#c83e2b';
+    ctx.font = 'bold 88px monospace';
+    ctx.fillText(textLine, w / 2, 190);
+    incidentSignTex.needsUpdate = true;
+  }
+
+  if (typeof document !== 'undefined') {
+    incidentSignCanvas = document.createElement('canvas');
+    incidentSignCanvas.width = 512;
+    incidentSignCanvas.height = 256;
+    incidentSignTex = new THREE.CanvasTexture(incidentSignCanvas);
+    incidentSignTex.colorSpace = THREE.SRGBColorSpace;
+    drawIncidentSign('000', 'DAYS WITHOUT SIGNAL INCIDENT');
+
+    const signMat = new THREE.MeshStandardMaterial({
+      map: incidentSignTex,
+      roughness: 0.72,
+      metalness: 0.12,
+    });
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 0.12), signMat);
+    signBoard.position.set(7.4, 2.35, 21.92);
+    signBoard.userData.surface = SURFACE_TYPES.METAL;
+    signBoard.userData.tag = 'incident_sign';
+    signBoard.userData.easterEgg = { type: 'incident_sign' };
+    incidentSignMeshGroup.add(signBoard);
+    raycastMeshes.push(signBoard);
+  }
+  mapGroup.add(incidentSignMeshGroup);
+
+  // Forgiving Shootable DTMF 7-9-1-9 Console Keypad + Sticky Note (South Hangar left wall)
+  const DTMF_TARGET = ['7', '9', '1', '9'];
+  let dtmfBuffer = [];
+  const dtmfHitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const dtmfConsole = new THREE.Group();
+  dtmfConsole.position.set(-7.4, 1.75, 21.92);
+
+  const consoleBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 0.18), mats.concrete);
+  dtmfConsole.add(consoleBody);
+
+  const keypadDigits = [
+    { digit: '1', x: -0.52, y: 0.28 },
+    { digit: '7', x: 0.22, y: 0.28 },
+    { digit: '9', x: -0.52, y: -0.32 },
+    { digit: '0', x: 0.22, y: -0.32 },
+  ];
+
+  for (const keyDef of keypadDigits) {
+    if (typeof document !== 'undefined') {
+      const kc = document.createElement('canvas');
+      kc.width = 128;
+      kc.height = 128;
+      const kctx = kc.getContext('2d');
+      if (kctx) {
+        kctx.fillStyle = '#36312a';
+        kctx.fillRect(0, 0, 128, 128);
+        kctx.strokeStyle = '#d9a426';
+        kctx.lineWidth = 8;
+        kctx.strokeRect(8, 8, 112, 112);
+        kctx.fillStyle = '#f5e6c8';
+        kctx.font = 'bold 76px monospace';
+        kctx.textAlign = 'center';
+        kctx.textBaseline = 'middle';
+        kctx.fillText(keyDef.digit, 64, 68);
+      }
+      const ktex = new THREE.CanvasTexture(kc);
+      ktex.colorSpace = THREE.SRGBColorSpace;
+      const kmesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.42, 0.08),
+        new THREE.MeshStandardMaterial({ map: ktex, roughness: 0.5, metalness: 0.2 })
+      );
+      kmesh.position.set(keyDef.x, keyDef.y, -0.11);
+      dtmfConsole.add(kmesh);
+    }
+
+    // Generous hitbox (0.56 x 0.56 x 0.22) so firefights feel forgiving
+    const hitBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.22), dtmfHitMat);
+    hitBox.position.set(keyDef.x, keyDef.y, -0.12);
+    hitBox.userData.surface = SURFACE_TYPES.METAL;
+    hitBox.userData.tag = `dtmf_key_${keyDef.digit}`;
+    hitBox.userData.easterEgg = { type: 'dtmf_key', digit: keyDef.digit };
+    dtmfConsole.add(hitBox);
+    raycastMeshes.push(hitBox);
+  }
+
+  if (typeof document !== 'undefined') {
+    const nc = document.createElement('canvas');
+    nc.width = 256;
+    nc.height = 192;
+    const nctx = nc.getContext('2d');
+    if (nctx) {
+      nctx.fillStyle = '#f7e07e';
+      nctx.fillRect(0, 0, 256, 192);
+      nctx.fillStyle = '#3b2e1e';
+      nctx.font = 'bold 30px monospace';
+      nctx.textAlign = 'center';
+      nctx.textBaseline = 'middle';
+      nctx.fillText('LINE CHECK', 128, 56);
+      nctx.fillStyle = '#b42318';
+      nctx.font = 'bold 46px monospace';
+      nctx.fillText('7-9-1-9', 128, 120);
+    }
+    const ntex = new THREE.CanvasTexture(nc);
+    ntex.colorSpace = THREE.SRGBColorSpace;
+    const note = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.42),
+      new THREE.MeshBasicMaterial({ map: ntex })
+    );
+    note.rotation.y = Math.PI;
+    note.position.set(0.76, 0.34, -0.1);
+    dtmfConsole.add(note);
+  }
+  mapGroup.add(dtmfConsole);
+
+  function handleWorldPropHit(mesh) {
+    const ee = mesh?.userData?.easterEgg;
+    if (!ee) return null;
+    if (ee.type === 'incident_sign') {
+      incidentSignHits += 1;
+      if (incidentSignHits >= 5) {
+        drawIncidentSign('STOP', 'STOP SHOOTING THE SIGN', '#ef4444');
+      } else {
+        drawIncidentSign(incidentSignHits % 2 === 1 ? '00-1' : '000', 'DAYS WITHOUT SIGNAL INCIDENT');
+      }
+      return { type: 'incident_sign', hits: incidentSignHits };
+    }
+    if (ee.type === 'dtmf_key') {
+      const digit = String(ee.digit);
+      let completed = false;
+      if (digit === DTMF_TARGET[dtmfBuffer.length]) {
+        dtmfBuffer.push(digit);
+        if (dtmfBuffer.length === DTMF_TARGET.length) {
+          completed = true;
+          dtmfBuffer = [];
+        }
+      } else {
+        // Silent forgiving reset on out-of-order stray shots during firefights
+        dtmfBuffer = digit === DTMF_TARGET[0] ? [digit] : [];
+      }
+      return { type: 'dtmf_key', digit, completed };
+    }
+    return null;
+  }
+
   function dispose() {
     for (let i = 0; i < clonedTextures.length; i++) {
       if (clonedTextures[i] && typeof clonedTextures[i].dispose === 'function') {
@@ -2026,6 +2226,7 @@ export function buildCombatMap(scene, textureLib) {
 
   function setAtmosphere(envId) {
     const preset = atmospheres[envId] || atmospheres.dustline;
+    activeAtmosphere = preset.id;
     scene.background.setHex(preset.bg);
     if (scene.fog) {
       scene.fog.color.setHex(preset.fogColor);
@@ -2063,6 +2264,7 @@ export function buildCombatMap(scene, textureLib) {
     sunLight,
     staticPointLights,
     setAtmosphere,
+    handleWorldPropHit,
     dispose,
   };
 }

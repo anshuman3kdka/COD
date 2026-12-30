@@ -11,6 +11,7 @@ export const PERK_DEFS = [
     rarity: 'common',
     color: '#38bdf8',
     desc: '+30% faster reload speed on all weapons',
+    wink: 'Thumbs greased. Tape flips fast.',
     maxStacks: 2,
   },
   {
@@ -20,6 +21,7 @@ export const PERK_DEFS = [
     rarity: 'rare',
     color: '#f5a623',
     desc: '+22% bullet damage & stronger punch',
+    wink: 'Extra crunch per brass casing.',
     maxStacks: 3,
   },
   {
@@ -29,6 +31,7 @@ export const PERK_DEFS = [
     rarity: 'rare',
     color: '#fb923c',
     desc: 'Rounds pierce +1 additional hostile',
+    wink: 'Wait—stand in a neat line.',
     maxStacks: 2,
   },
   {
@@ -38,6 +41,7 @@ export const PERK_DEFS = [
     rarity: 'common',
     color: '#38bdf8',
     desc: '+25% ADS speed & +10% move speed',
+    wink: 'Coffee kicked in early.',
     maxStacks: 2,
   },
   {
@@ -47,6 +51,7 @@ export const PERK_DEFS = [
     rarity: 'common',
     color: '#34d399',
     desc: 'Kills restore 18% mag & higher drop odds',
+    wink: 'Waste not, reload not.',
     maxStacks: 2,
   },
   {
@@ -56,6 +61,7 @@ export const PERK_DEFS = [
     rarity: 'rare',
     color: '#f43f5e',
     desc: '+7 HP per kill (+14 HP on headshots)',
+    wink: 'Totally doctor-approved.',
     maxStacks: 2,
   },
   {
@@ -65,6 +71,7 @@ export const PERK_DEFS = [
     rarity: 'rare',
     color: '#f97316',
     desc: '+35% blast radius, +45% dmg & +1 max frag',
+    wink: 'Clear the zip code.',
     maxStacks: 2,
   },
   {
@@ -74,6 +81,7 @@ export const PERK_DEFS = [
     rarity: 'epic',
     color: '#a78bfa',
     desc: 'Sliding reloads 35% mag instantly',
+    wink: 'Knee pads earn their keep.',
     maxStacks: 1,
   },
   {
@@ -83,6 +91,7 @@ export const PERK_DEFS = [
     rarity: 'epic',
     color: '#facc15',
     desc: 'Headshots count 2× toward killstreaks',
+    wink: 'Manager rewards precision.',
     maxStacks: 1,
   },
 ];

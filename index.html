@@ -158,6 +158,13 @@
       </div>
     </div>
 
+    <!-- Single-slot pinned radio toast (below top scorebar/wave header, mobile safe zone) -->
+    <div id="radio-toast" class="radio-toast panel hidden" aria-live="polite" aria-hidden="true">
+      <span class="radio-toast-led"></span>
+      <span class="radio-toast-speaker" id="radio-toast-speaker">OUTPOST RADIO</span>
+      <span class="radio-toast-text" id="radio-toast-text"></span>
+    </div>
+
     <!-- Pooled overhead blue ally nametags (4v4 TDM) -->
     <div id="ally-tags" aria-hidden="true"></div>
 
@@ -368,7 +375,7 @@
             </div>
             <button type="button" class="meta-btn" id="btn-open-armory">ARMORY</button>
             <button type="button" class="meta-btn" id="btn-open-contracts">
-              CONTRACTS
+              SHIFT MEMOS
               <span class="badge-dot hidden" id="contracts-badge"></span>
             </button>
           </div>
@@ -409,7 +416,7 @@
                 <span class="loadout-cat">ASSAULT RIFLE</span>
               </div>
               <div class="loadout-name">MK4 Carbine</div>
-              <div class="loadout-desc">Balanced 5.56 carbine • Holo optic • Reliable mid-range</div>
+              <div class="loadout-desc">Reliable as a dial tone. • 5.56 • Holo optic</div>
               <div class="stat-bars">
                 <div class="stat-row"><span>DMG</span><div class="stat-bar"><i style="width: 56%"></i></div></div>
                 <div class="stat-row"><span>ROF</span><div class="stat-bar"><i style="width: 78%"></i></div></div>
@@ -424,7 +431,7 @@
                 <span class="loadout-cat">SMG // CQB</span>
               </div>
               <div class="loadout-name">K7 PDW</div>
-              <div class="loadout-desc">Rapid-fire PDW • Reflex dot • Maximum mobility</div>
+              <div class="loadout-desc">920 RPM of polite disagreement. • Reflex • High mobility</div>
               <div class="stat-bars">
                 <div class="stat-row"><span>DMG</span><div class="stat-bar"><i style="width: 40%"></i></div></div>
                 <div class="stat-row"><span>ROF</span><div class="stat-bar"><i style="width: 96%"></i></div></div>
@@ -439,7 +446,7 @@
                 <span class="loadout-cat">SNIPER RIFLE</span>
               </div>
               <div class="loadout-name">SR-24 Recon</div>
-              <div class="loadout-desc">Bolt-action .308 • 10× mil-dot scope • Lethal headshots</div>
+              <div class="loadout-desc">Long-distance customer service. • 10× mil-dot scope</div>
               <div class="stat-bars">
                 <div class="stat-row"><span>DMG</span><div class="stat-bar"><i style="width: 96%"></i></div></div>
                 <div class="stat-row"><span>ROF</span><div class="stat-bar"><i style="width: 24%"></i></div></div>
@@ -628,7 +635,7 @@
       <div class="meta-tabs">
         <button type="button" class="meta-tab active" data-tab="armory">UPGRADES &amp; CAMOS</button>
         <button type="button" class="meta-tab" data-tab="skins">OPERATORS</button>
-        <button type="button" class="meta-tab" data-tab="contracts">DAILY CONTRACTS</button>
+        <button type="button" class="meta-tab" data-tab="contracts">SHIFT MEMOS</button>
       </div>
       <div class="meta-tab-body" id="tab-armory">
         <div class="sub-head">PERMANENT UPGRADES</div>
@@ -652,6 +659,7 @@
               <div class="skin-preview-tagline" id="skin-preview-tagline">Field signal ops. Always carries a spare mixtape.</div>
             </div>
             <button type="button" class="buy-btn skin-action-btn" id="btn-skin-action">EQUIPPED</button>
+            <button type="button" class="btn-ad skin-trial-btn hidden" id="btn-skin-trial">▶ TEST 1 MATCH (AD)</button>
           </div>
           <div class="skin-grid-wrap">
             <div class="sub-head">1979 CASSETTE-FUTURISM ROSTER</div>

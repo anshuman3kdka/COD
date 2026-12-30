@@ -58,6 +58,8 @@ export const MAP_DEFS = [
   { id: 'sandstorm', label: 'RED SANDSTORM', name: 'RED SANDSTORM', cost: 100, unlockWave: 3 },
 ];
 
+export const TRIAL_SKIN_IDS = ['desert_cosmonaut', 'station_director', 'gold_master_tape'];
+
 const CONTRACT_POOL = [
   { id: 'kills_15', label: 'Eliminate 15 hostiles', metric: 'kills', target: 15, reward: 90 },
   { id: 'kills_30', label: 'Eliminate 30 hostiles', metric: 'kills', target: 30, reward: 150 },
@@ -129,6 +131,7 @@ function defaultState() {
     unlockedSkins: ['cassette_tech'],
     selectedMap: 'dustline',
     unlockedMaps: ['dustline', 'night'],
+    easterEggs: {},
     upgrades: {
       vitality: 0,
       munitions: 0,
@@ -208,6 +211,7 @@ class MetaStore {
           ? Array.from(new Set(['dustline', 'night', ...parsed.unlockedMaps]))
           : ['dustline', 'night'],
         selectedMap: MAP_DEFS.some((m) => m.id === parsed.selectedMap) ? parsed.selectedMap : 'dustline',
+        easterEggs: parsed.easterEggs && typeof parsed.easterEggs === 'object' ? { ...parsed.easterEggs } : {},
         daily: parsed.daily && Array.isArray(parsed.daily.items) ? parsed.daily : base.daily,
       };
     } catch {
@@ -451,6 +455,19 @@ class MetaStore {
     this.data.credits += val;
     this.save();
     return val;
+  }
+
+  claimEasterEgg(id, rewardCredits = 0) {
+    if (!id) return false;
+    if (!this.data.easterEggs || typeof this.data.easterEggs !== 'object') {
+      this.data.easterEggs = {};
+    }
+    if (this.data.easterEggs[id]) return false;
+    this.data.easterEggs[id] = true;
+    const reward = Math.max(0, Math.round(rewardCredits || 0));
+    if (reward > 0) this.data.credits += reward;
+    this.save();
+    return true;
   }
 }
 

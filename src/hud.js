@@ -31,6 +31,9 @@ export class HUDController {
       bossBarName: document.getElementById('boss-bar-name'),
       bossBarHp: document.getElementById('boss-bar-hp'),
       bossBarFill: document.getElementById('boss-bar-fill'),
+      radioToast: document.getElementById('radio-toast'),
+      radioToastSpeaker: document.getElementById('radio-toast-speaker'),
+      radioToastText: document.getElementById('radio-toast-text'),
       damageNumbers: document.getElementById('damage-numbers'),
       aimLockHint: document.getElementById('aim-lock-hint'),
       activePerks: document.getElementById('active-perks'),
@@ -137,6 +140,7 @@ export class HUDController {
       skinPreviewName: document.getElementById('skin-preview-name'),
       skinPreviewTagline: document.getElementById('skin-preview-tagline'),
       btnSkinAction: document.getElementById('btn-skin-action'),
+      btnSkinTrial: document.getElementById('btn-skin-trial'),
       skinAngleBtns: Array.from(document.querySelectorAll('.skin-angle-btn')),
       contractList: document.getElementById('contract-list'),
 
@@ -222,6 +226,8 @@ export class HUDController {
     this.radarSweepAngle = 0;
     this.bannerTimer = null;
     this.hitmarkerTimer = null;
+    this._radioToastTimer = null;
+    this._radioToastPriority = -1;
     this.lastHealth = 100;
     this.hurtFlash = 0;
 
@@ -301,7 +307,7 @@ export class HUDController {
       this.els.metaOverlay?.classList.remove('hidden');
       if (this.els.metaModalTitle) {
         this.els.metaModalTitle.textContent =
-          tab === 'contracts' ? 'DAILY CONTRACTS' : tab === 'skins' ? 'OPERATORS' : 'ARMORY';
+          tab === 'contracts' ? 'SHIFT MEMOS' : tab === 'skins' ? 'OPERATORS' : 'ARMORY';
       }
       for (const b of this.els.metaTabs) {
         b.classList.toggle('active', b.dataset.tab === tab);
@@ -608,7 +614,7 @@ export class HUDController {
     this.els.pause?.classList.add('hidden');
     this.els.perkOverlay?.classList.remove('hidden');
     if (this.els.perkEyebrow) {
-      this.els.perkEyebrow.textContent = `WAVE ${waveCleared} CLEAR // RESUPPLY DROP`;
+      this.els.perkEyebrow.textContent = `WAVE ${waveCleared} CLEAR // FIELD REQUISITION`;
     }
     if (this.els.btnPerkReroll) {
       this.els.btnPerkReroll.disabled = !rerollAvailable;
@@ -628,6 +634,7 @@ export class HUDController {
           </div>
           <div class="perk-name">${perk.name}</div>
           <div class="perk-desc">${perk.desc}</div>
+          ${perk.wink ? `<div class="perk-wink">${perk.wink}</div>` : ''}
           <div class="perk-rarity">${perk.rarity}</div>
         `;
         card.addEventListener('click', () => onPick?.(perk.id));
@@ -768,8 +775,10 @@ export class HUDController {
     this.els.btnHudMute.textContent = muted ? 'MUTE' : 'SFX';
   }
 
-  renderMetaSummary({ rankInfo, credits, bestWave, bestScore, hasClaimable }) {
-    if (this.els.metaRank) this.els.metaRank.textContent = `LV ${rankInfo.rank}`;
+  renderMetaSummary({ rankInfo, rankTitle, credits, bestWave, bestScore, hasClaimable }) {
+    if (this.els.metaRank) {
+      this.els.metaRank.textContent = rankTitle ? `LV ${rankInfo.rank} • ${rankTitle}` : `LV ${rankInfo.rank}`;
+    }
     if (this.els.metaCredits) this.els.metaCredits.textContent = credits.toLocaleString();
     if (this.els.metaModalCredits) this.els.metaModalCredits.textContent = credits.toLocaleString();
     if (this.els.metaBest) this.els.metaBest.textContent = `W${Math.max(1, bestWave || 0)} • ${(bestScore || 0).toLocaleString()}`;
@@ -830,7 +839,18 @@ export class HUDController {
     }
   }
 
-  renderSkins({ skins, unlockedSkins, selectedSkin, previewSkinId, credits, onPreviewSkin, onEquipOrBuySkin }) {
+  renderSkins({
+    skins,
+    unlockedSkins,
+    selectedSkin,
+    previewSkinId,
+    trialSkinId = null,
+    trialEligibleIds = [],
+    credits,
+    onPreviewSkin,
+    onEquipOrBuySkin,
+    onTrialSkin,
+  }) {
     const activePreview =
       skins.find((s) => s.id === previewSkinId) ||
       skins.find((s) => s.id === selectedSkin) ||
@@ -839,9 +859,11 @@ export class HUDController {
       if (this.els.skinPreviewRole) this.els.skinPreviewRole.textContent = activePreview.roleLabel;
       if (this.els.skinPreviewName) this.els.skinPreviewName.textContent = activePreview.name;
       if (this.els.skinPreviewTagline) this.els.skinPreviewTagline.textContent = activePreview.tagline;
+      const owned = unlockedSkins.includes(activePreview.id);
+      const equipped = selectedSkin === activePreview.id;
+      const isTrialActive = trialSkinId === activePreview.id;
+      const canTrial = !owned && Array.isArray(trialEligibleIds) && trialEligibleIds.includes(activePreview.id);
       if (this.els.btnSkinAction) {
-        const owned = unlockedSkins.includes(activePreview.id);
-        const equipped = selectedSkin === activePreview.id;
         const btn = this.els.btnSkinAction;
         btn.className = `buy-btn skin-action-btn${equipped ? ' equipped' : ''}`;
         if (equipped) {
@@ -856,6 +878,24 @@ export class HUDController {
         }
         btn.onclick = () => onEquipOrBuySkin?.(activePreview.id);
       }
+      if (this.els.btnSkinTrial) {
+        const tBtn = this.els.btnSkinTrial;
+        if (canTrial) {
+          tBtn.classList.remove('hidden');
+          if (isTrialActive) {
+            tBtn.textContent = '✓ TRIAL ACTIVE (NEXT MATCH)';
+            tBtn.disabled = true;
+            tBtn.onclick = null;
+          } else {
+            tBtn.textContent = '▶ TEST 1 MATCH (AD)';
+            tBtn.disabled = false;
+            tBtn.onclick = () => onTrialSkin?.(activePreview.id);
+          }
+        } else {
+          tBtn.classList.add('hidden');
+          tBtn.onclick = null;
+        }
+      }
     }
 
     if (!this.els.skinGrid) return;
@@ -863,6 +903,7 @@ export class HUDController {
     for (const skin of skins) {
       const owned = unlockedSkins.includes(skin.id);
       const equipped = selectedSkin === skin.id;
+      const isTrial = trialSkinId === skin.id && !owned;
       const isPreviewing = activePreview && activePreview.id === skin.id;
       const [c0, c1, c2] = skin.swatch || [0x555555, 0x333333, 0xffaa22];
       const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
@@ -878,7 +919,7 @@ export class HUDController {
         <div class="skin-card-name">${skin.name}</div>
         <div class="skin-card-meta">
           <span class="skin-card-role">${skin.roleLabel}</span>
-          <span class="skin-card-status">${equipped ? 'EQUIPPED' : owned ? 'OWNED' : `${skin.cost} CR`}</span>
+          <span class="skin-card-status">${equipped ? 'EQUIPPED' : isTrial ? 'TRIAL' : owned ? 'OWNED' : `${skin.cost} CR`}</span>
         </div>
       `;
       card.addEventListener('click', () => onPreviewSkin?.(skin.id));
@@ -933,9 +974,10 @@ export class HUDController {
 
     // Reset survival visual defaults
     if (this.els.endModalCard) this.els.endModalCard.className = 'modal-card panel kia-card';
-    if (this.els.endEyebrow) { this.els.endEyebrow.textContent = 'OPERATOR DOWN'; this.els.endEyebrow.className = 'modal-eyebrow kia'; }
+    if (this.els.endEyebrow) { this.els.endEyebrow.textContent = 'OUTPOST DUSTLINE // SIDE A'; this.els.endEyebrow.className = 'modal-eyebrow kia'; }
     if (this.els.endTitle) { this.els.endTitle.textContent = 'KILLED IN ACTION'; this.els.endTitle.className = 'modal-title kia'; }
-    if (this.els.endSubtitle) this.els.endSubtitle.textContent = 'AFTER-ACTION DEBRIEF // OUTPOST DUSTLINE';
+    const bestW = Math.max(stats.wave ?? 1, stats.bestWave ?? 1);
+    if (this.els.endSubtitle) this.els.endSubtitle.textContent = `TAPE EJECTED — BEST WAVE ${bestW}`;
     if (this.els.statSlot4Label) this.els.statSlot4Label.textContent = 'WAVE REACHED';
     if (this.els.btnRedeployLabel) this.els.btnRedeployLabel.textContent = 'REDEPLOY';
     this.els.tdmEndSummary?.classList.add('hidden');
@@ -974,7 +1016,14 @@ export class HUDController {
       this.els.endTitle.textContent = outcome;
       this.els.endTitle.className = `modal-title ${cls}`;
     }
-    if (this.els.endSubtitle) this.els.endSubtitle.textContent = 'TDM 4v4 • MATCH COMPLETE';
+    if (this.els.endSubtitle) {
+      this.els.endSubtitle.textContent =
+        outcome === 'VICTORY'
+          ? 'SIDE A SECURED • +60 CR HAZARD PAY'
+          : outcome === 'DRAW'
+            ? 'SPLIT DECISION • BOTH SQUADS SIGN THE DISH'
+            : 'BRAVO KEPT THE REEL • AUTO-REVERSING...';
+    }
     if (this.els.statSlot4Label) this.els.statSlot4Label.textContent = 'DEATHS';
     if (this.els.statWave) this.els.statWave.textContent = String(stats.deaths ?? 0);
     if (this.els.btnRedeployLabel) this.els.btnRedeployLabel.textContent = 'PLAY AGAIN';
@@ -997,13 +1046,17 @@ export class HUDController {
   clearTransient() {
     clearTimeout(this.bannerTimer);
     clearTimeout(this.hitmarkerTimer);
+    clearTimeout(this._radioToastTimer);
     this.bannerTimer = null;
     this.hitmarkerTimer = null;
+    this._radioToastTimer = null;
+    this._radioToastPriority = -1;
     if (this.els.killFeed) this.els.killFeed.innerHTML = '';
     if (this.els.scorePopupStack) this.els.scorePopupStack.innerHTML = '';
     if (this.els.damageIndicators) this.els.damageIndicators.innerHTML = '';
     this.els.hitmarker?.classList.remove('active', 'kill', 'headshot');
     this.els.centerBanner?.classList.add('hidden');
+    this.els.radioToast?.classList.add('hidden');
     this.els.reloadWrap?.classList.add('hidden');
     this.els.lowAmmo?.classList.add('hidden');
     this.els.bossBar?.classList.add('hidden');
@@ -1104,6 +1157,32 @@ export class HUDController {
 
     setTimeout(() => row.classList.add('fading'), 4200);
     setTimeout(() => row.remove(), 4600);
+  }
+
+  showRadioToast(text, { speaker = 'OUTPOST RADIO', accent = '#f5a623', priority = 0, durationMs = 3200 } = {}) {
+    const toast = this.els.radioToast;
+    if (!toast || !text) return false;
+    const isVisible = !toast.classList.contains('hidden');
+    if (isVisible && priority < this._radioToastPriority) {
+      return false;
+    }
+    this._radioToastPriority = priority;
+    toast.style.setProperty('--toast-accent', accent);
+    const bossVisible = this.els.bossBar && !this.els.bossBar.classList.contains('hidden');
+    toast.classList.toggle('below-boss', Boolean(bossVisible));
+    if (this.els.radioToastSpeaker) this.els.radioToastSpeaker.textContent = speaker;
+    if (this.els.radioToastText) this.els.radioToastText.textContent = text;
+    toast.classList.remove('hidden');
+    toast.style.animation = 'none';
+    void toast.offsetWidth;
+    toast.style.animation = '';
+
+    clearTimeout(this._radioToastTimer);
+    this._radioToastTimer = setTimeout(() => {
+      toast.classList.add('hidden');
+      this._radioToastPriority = -1;
+    }, durationMs);
+    return true;
   }
 
   showCenterBanner(title, subtitle = '', accentColor = '#f5a623', durationMs = 2400) {

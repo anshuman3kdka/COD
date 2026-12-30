@@ -1297,7 +1297,7 @@ export class WeaponSystem {
         this.vfxManager.spawnShellCasing(ejectPos, _tmpRight, _tmpUp, _tmpForward, isLarge);
     }
 
-    _fireShot(playerState, enemyHitMeshes, onHitCallback) {
+    _fireShot(playerState, enemyHitMeshes, onHitCallback, onWorldHitCallback) {
         const w = WEAPONS[this.currentWeaponId];
         const a = this.ammo[this.currentWeaponId];
         const model = this.models[this.currentWeaponId];
@@ -1482,6 +1482,9 @@ export class WeaponSystem {
             if (this.vfxManager?.spawnBulletHole) {
                 this.vfxManager.spawnBulletHole(worldHit.point, _tmpNormal, surface);
             }
+            if (worldHit.object?.userData?.easterEgg && typeof onWorldHitCallback === 'function') {
+                onWorldHitCallback(worldHit);
+            }
         }
 
         // Spawn ballistic tracer beam
@@ -1500,7 +1503,7 @@ export class WeaponSystem {
         }
     }
 
-    update(dt, playerState, enemyHitMeshes, onHitCallback, onGrenadeExplodeCallback) {
+    update(dt, playerState, enemyHitMeshes, onHitCallback, onGrenadeExplodeCallback, onWorldHitCallback) {
         const clampedDt = Math.min(dt, 0.05);
         this.elapsed += clampedDt;
 
@@ -1758,7 +1761,7 @@ export class WeaponSystem {
             !(w.fireMode === 'bolt' && this.semiTriggerLocked);
 
         if (canFire) {
-            this._fireShot(playerState, enemyHitMeshes, onHitCallback);
+            this._fireShot(playerState, enemyHitMeshes, onHitCallback, onWorldHitCallback);
         }
 
         // Weapon mouse sway damping

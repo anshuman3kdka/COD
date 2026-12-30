@@ -48,9 +48,19 @@ export class TouchController {
 
   _detectTouchDevice() {
     if (typeof window === 'undefined') return false;
-    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
-    const hasPoints = (navigator?.maxTouchPoints || 0) > 0;
-    return Boolean(coarse || hasPoints);
+    // Prefer CrazyGames SDK v3 device type so touchscreen laptops stay on desktop controls
+    const cgDevice =
+      window.CrazyGames?.SDK?.game?.systemInfo?.device?.type ||
+      window.CrazyGames?.SDK?.systemInfo?.device?.type;
+    if (typeof cgDevice === 'string') {
+      const dt = cgDevice.toLowerCase();
+      if (dt === 'desktop') return false;
+      if (dt === 'mobile' || dt === 'tablet') return true;
+    }
+    // Fallback: avoid raw navigator.maxTouchPoints alone (false-positives on touchscreen laptops)
+    const touchOnly = window.matchMedia?.('(pointer: coarse) and (hover: none)')?.matches;
+    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator?.userAgent || '');
+    return Boolean(touchOnly || mobileUA);
   }
 
   setMode(mode = 'auto') {

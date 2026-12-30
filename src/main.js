@@ -29,9 +29,11 @@ import {
   UPGRADE_DEFS,
   CAMO_DEFS,
   MAP_DEFS,
+  TRIAL_SKIN_IDS,
   computeRankInfo,
   getUpgradeCost,
 } from './meta.js';
+import { QUIPS, pickQuip, getRankTitle } from './quips.js';
 import {
   PERK_DEFS,
   createPerkState,
@@ -55,6 +57,19 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 platform.loadingStart();
+
+// Easter Egg #9: Dev Console '79 Test Pattern & read-only ping
+try {
+  console.log(
+    '%cOUTPOST DUSTLINE // ARCHIVE BOOT \'79 — If you\'re reading this, stop peeking at the tape deck.',
+    'background:#1e1914;color:#f5a623;font-family:monospace;font-weight:bold;padding:6px 10px;border-left:3px solid #f5a623;'
+  );
+  Object.defineProperty(window, 'dustlinePing', {
+    value: () => 'PONG (1979ms — normal for desert dial-up)',
+    writable: false,
+    configurable: true,
+  });
+} catch {}
 
 const container = document.getElementById('canvas-container');
 
@@ -130,6 +145,10 @@ enemies.setSkinResolver((info) =>
   resolveBotSkin({ ...info, mapId: metaStore.data.selectedMap || 'dustline' })
 );
 let previewSkinId = metaStore.getActiveSkinId();
+let trialSkinId = null;
+function getEffectiveSkinId() {
+  return trialSkinId || metaStore.getActiveSkinId();
+}
 const skinPreview = new SkinPreviewRenderer(document.getElementById('skin-preview-canvas'));
 
 // Apply initial saved settings, camo & operator gloves
@@ -234,6 +253,12 @@ let lobbyTimers = [];
 let footstepSoundTimer = 0;
 let playerPingPhase = Math.random() * Math.PI * 2;
 let fragWarnActive = false;
+let tdmLeadState = 'tied';
+let bossPhaseFlags = { half: false, low: false };
+let firedGamertagWinks = new Set();
+let menuIdleSec = 0;
+let idleWhirPlayed = false;
+let defaultMenuNote = '';
 
 function formatClock(sec) {
   const s = Math.max(0, Math.ceil(sec || 0));
@@ -437,6 +462,7 @@ function refreshMetaUI() {
   const hasClaimable = d.daily.items.some((c) => !c.claimed && c.progress >= c.target);
   hud.renderMetaSummary({
     rankInfo,
+    rankTitle: getRankTitle(rankInfo.rank),
     credits: d.credits,
     bestWave: d.bestWave,
     bestScore: d.bestScore,
@@ -488,6 +514,8 @@ function refreshMetaUI() {
     unlockedSkins: d.unlockedSkins || ['cassette_tech'],
     selectedSkin: d.selectedSkin || 'cassette_tech',
     previewSkinId,
+    trialSkinId,
+    trialEligibleIds: TRIAL_SKIN_IDS,
     credits: d.credits,
     onPreviewSkin: (id) => {
       previewSkinId = id;
@@ -500,11 +528,27 @@ function refreshMetaUI() {
       if (!entry) return;
       const res = metaStore.selectOrBuySkin(entry);
       if (res.ok) {
+        if (trialSkinId === id) trialSkinId = null;
         soundEngine.resume();
         soundEngine.playPerkSelect?.();
         weapons.applyOperatorSkin(entry);
         refreshMetaUI();
       }
+    },
+    onTrialSkin: async (id) => {
+      if (!TRIAL_SKIN_IDS.includes(id)) return;
+      const entry = SKINS_BY_ID[id];
+      if (!entry) return;
+      const rewarded = await platform.requestRewardedAd({
+        onStart: () => { adForcedMute = true; syncAudioMute(); },
+        onEnd: () => { adForcedMute = false; syncAudioMute(); },
+      });
+      if (!rewarded) return;
+      trialSkinId = id;
+      weapons.applyOperatorSkin(entry);
+      soundEngine.resume();
+      soundEngine.playPerkSelect?.();
+      refreshMetaUI();
     },
   });
   hud.renderContracts(d.daily.items, (contractId) => {
@@ -646,7 +690,80 @@ platform.setHooks({
 });
 platform.init().finally(() => {
   platform.loadingStop();
+  // Re-evaluate touch detection once CrazyGames SDK systemInfo is ready
+  const active = touchControls.setMode(touchMode);
+  touchControls.setVisible(active && gameState === 'PLAYING');
 });
+
+function fireMatchStartRadio(mode) {
+  const mapId = metaStore.data.selectedMap || 'dustline';
+  const skinId = getEffectiveSkinId();
+  if (mapId === 'night' && skinId === 'desert_cosmonaut') {
+    soundEngine.playTelemetryPing?.();
+    hud.showRadioToast(QUIPS.easterEggs.cosmonautNight, { speaker: 'TELEMETRY // 79', accent: '#38bdf8', priority: 2, durationMs: 3800 });
+    return;
+  }
+  if (mapId === 'sandstorm') {
+    const line = skinId === 'sandstorm_hazmat' ? QUIPS.easterEggs.hazmatSandstorm : QUIPS.easterEggs.nonHazmatSandstorm;
+    hud.showRadioToast(line, { speaker: 'FILTER CHECK', accent: '#f97316', priority: 1, durationMs: 3600 });
+    return;
+  }
+  if (mode === 'tdm') {
+    hud.showRadioToast(pickQuip(QUIPS.tdm.start, 'tdmStart'), { speaker: 'OUTPOST RADIO', accent: '#38bdf8', priority: 1, durationMs: 3600 });
+  } else {
+    hud.showRadioToast(QUIPS.survival.waveStart[1], { speaker: 'OUTPOST RADIO', accent: '#f5a623', priority: 1, durationMs: 3600 });
+  }
+}
+
+function maybeFireGamertagWink(tag) {
+  if (!tag || firedGamertagWinks.has(tag)) return;
+  const line = QUIPS.gamertags[tag];
+  if (!line || Math.random() > 0.25) return;
+  firedGamertagWinks.add(tag);
+  hud.showRadioToast(line, { speaker: tag.toUpperCase(), accent: '#94a3b8', priority: 0, durationMs: 3000 });
+}
+
+function checkTDMLeadChange() {
+  if (gameMode !== 'tdm') return;
+  const next = tdmAlphaScore > tdmBravoScore ? 'alpha' : tdmBravoScore > tdmAlphaScore ? 'bravo' : 'tied';
+  if (next === tdmLeadState) return;
+  const prev = tdmLeadState;
+  tdmLeadState = next;
+  if (prev === 'tied' && tdmAlphaScore + tdmBravoScore <= 1) return;
+  if (next === 'alpha') {
+    hud.showRadioToast(pickQuip(QUIPS.tdm.alphaLead, 'alphaLead'), { speaker: 'ALPHA COMMS', accent: '#38bdf8', priority: 1 });
+  } else if (next === 'bravo') {
+    hud.showRadioToast(pickQuip(QUIPS.tdm.bravoLead, 'bravoLead'), { speaker: 'OUTPOST RADIO', accent: '#ef4444', priority: 1 });
+  } else {
+    hud.showRadioToast(pickQuip(QUIPS.tdm.tied, 'tdmTied'), { speaker: 'OUTPOST RADIO', accent: '#f5a623', priority: 1 });
+  }
+}
+
+function handleWorldPropHit(worldHit) {
+  const res = mapData.handleWorldPropHit?.(worldHit?.object);
+  if (!res) return;
+  if (res.type === 'incident_sign') {
+    soundEngine.playHitmarker?.(false, false);
+    if (res.hits === 5) {
+      hud.showRadioToast(QUIPS.easterEggs.incidentSign5, { speaker: 'FACILITIES', accent: '#ef4444', priority: 1, durationMs: 3200 });
+    }
+  } else if (res.type === 'dtmf_key') {
+    soundEngine.playDTMF?.(res.digit);
+    if (res.completed) {
+      soundEngine.playDTMFSuccess?.();
+      hud.showRadioToast(QUIPS.easterEggs.dtmfComplete, { speaker: 'LINE CHECK // 7919', accent: '#34d399', priority: 2, durationMs: 4200 });
+      if (metaStore.claimEasterEgg('dtmf_7919', 25)) {
+        hud.showScorePopup('+25 CR CALL LOG', true);
+      }
+    }
+  }
+}
+
+function clearTrialSkinAfterMatch() {
+  if (!trialSkinId) return;
+  trialSkinId = null;
+  weapons.applyOperatorSkin(SKINS_BY_ID[metaStore.getActiveSkinId()]);
+}
 
 function toggleMute() {
   isMuted = !isMuted;
@@ -716,6 +833,9 @@ function openTDMLobby() {
     bravoList,
     playerRank,
   });
+  if (hud.els.lobbyStatusText) {
+    hud.els.lobbyStatusText.textContent = pickQuip(QUIPS.tdm.lobby, 'tdmLobby').toUpperCase();
+  }
 
   // Fill slots organically at staggered 180-320ms intervals, then deploy (~2.3s total)
   const queue = [];
@@ -805,10 +925,12 @@ function startTDMCombat() {
   scoreboardHeld = false;
   fragWarnActive = false;
   matchElapsed = 0;
+  tdmLeadState = 'tied';
+  firedGamertagWinks.clear();
   resetKillstreaks();
   syncWeaponModifiers();
   weapons.applyCamo(metaStore.getActiveCamo());
-  weapons.applyOperatorSkin(SKINS_BY_ID[metaStore.getActiveSkinId()]);
+  weapons.applyOperatorSkin(SKINS_BY_ID[getEffectiveSkinId()]);
 
   vfxManager.clear();
   drops.clear();
@@ -841,6 +963,7 @@ function startTDMCombat() {
     '#38bdf8',
     2400
   );
+  fireMatchStartRadio('tdm');
   soundEngine.playWaveStart?.();
 
   gameState = 'PLAYING';
@@ -879,7 +1002,11 @@ function handleTDMKillEvent(ev) {
 
   if (tdmAlphaScore >= TDM_SCORE_LIMIT || tdmBravoScore >= TDM_SCORE_LIMIT) {
     endTDMMatch();
+    return;
   }
+  checkTDMLeadChange();
+  maybeFireGamertagWink(ev.killerName);
+  maybeFireGamertagWink(ev.victimName);
 }
 
 function triggerTDMPlayerDeath(killerMeta) {
@@ -927,7 +1054,10 @@ function triggerTDMPlayerDeath(killerMeta) {
 
   if (tdmBravoScore >= TDM_SCORE_LIMIT) {
     endTDMMatch();
+    return;
   }
+  checkTDMLeadChange();
+  maybeFireGamertagWink(playerLastKiller?.gamertag);
 }
 
 function respawnPlayerNow() {
@@ -980,6 +1110,7 @@ function endTDMMatch() {
 
   const outcome = tdmAlphaScore > tdmBravoScore ? 'VICTORY' : tdmAlphaScore < tdmBravoScore ? 'DEFEAT' : 'DRAW';
   const won = outcome === 'VICTORY';
+  clearTrialSkinAfterMatch();
   metaStore.setDdaBias('tdm_sbmm', dda.getNextSavedBias());
   const metaRes = metaStore.recordRunEnd({
     mode: 'tdm',
@@ -1069,10 +1200,12 @@ function startMatch(loadoutWeaponId = selectedLoadout) {
   stats.creditsDoubled = false;
   stats.isNewRecord = false;
   matchElapsed = 0;
+  bossPhaseFlags = { half: false, low: false };
+  firedGamertagWinks.clear();
   resetKillstreaks();
   syncWeaponModifiers();
   weapons.applyCamo(metaStore.getActiveCamo());
-  weapons.applyOperatorSkin(SKINS_BY_ID[metaStore.getActiveSkinId()]);
+  weapons.applyOperatorSkin(SKINS_BY_ID[getEffectiveSkinId()]);
 
   vfxManager.clear();
   drops.clear();
@@ -1090,6 +1223,7 @@ function startMatch(loadoutWeaponId = selectedLoadout) {
   hud.renderActivePerks(perks, PERK_DEFS);
   hud.showPlaying();
   hud.showCenterBanner('WAVE 1', 'HOSTILES INBOUND', '#f5a623', 2400);
+  fireMatchStartRadio('survival');
   soundEngine.playWaveStart?.();
 
   gameState = 'PLAYING';
@@ -1156,6 +1290,10 @@ function returnToMenu() {
   hud.clearTransient();
   setViewmodelVisible(false);
   needsPauseRender = false;
+  menuIdleSec = 0;
+  idleWhirPlayed = false;
+  const noteEl = document.querySelector('.menu-note');
+  if (noteEl && defaultMenuNote) noteEl.textContent = defaultMenuNote;
   exitLock();
   refreshMetaUI();
   hud.showMenu();
@@ -1207,15 +1345,28 @@ async function handlePerkRerollAd() {
 function startNextWaveNow() {
   stats.wave = pendingNextWave;
   stats.intermissionTimer = 0;
+  bossPhaseFlags = { half: false, low: false };
   enemies.startWave(stats.wave);
   soundEngine.playWaveStart?.();
   const isBossWave = stats.wave % 5 === 0;
   hud.showCenterBanner(
     isBossWave ? `WAVE ${stats.wave} // BOSS` : `WAVE ${stats.wave}`,
-    isBossWave ? 'WARLORD INBOUND — ENGAGE WITH CAUTION' : 'HOSTILES DEPLOYING',
+    isBossWave ? 'STATION DIRECTOR INBOUND — ENGAGE WITH CAUTION' : 'HOSTILES DEPLOYING',
     isBossWave ? '#ef4444' : '#f5a623',
     2600
   );
+  if (isBossWave) {
+    const bossLine =
+      getEffectiveSkinId() === 'gold_master_tape'
+        ? QUIPS.boss.introGold
+        : stats.wave >= 10
+          ? pickQuip(QUIPS.boss.wave10Return, 'boss10')
+          : pickQuip(QUIPS.boss.intro, 'bossIntro');
+    hud.showRadioToast(bossLine, { speaker: 'STATION DIRECTOR', accent: '#ef4444', priority: 2, durationMs: 4200 });
+  } else {
+    const wLine = QUIPS.survival.waveStart[stats.wave] || pickQuip(QUIPS.survival.waveStart.loop, 'waveStartLoop');
+    hud.showRadioToast(wLine, { speaker: 'OUTPOST RADIO', accent: '#f5a623', priority: 1, durationMs: 3200 });
+  }
   gameState = 'PLAYING';
   lockAcquireTime = performance.now();
   hud.showPlaying();
@@ -1249,6 +1400,7 @@ function triggerPlayerDeath() {
     fragKills: stats.fragKills,
     mapId: metaStore.data.selectedMap,
   });
+  clearTrialSkinAfterMatch();
   stats.lastRunCredits = metaRes.earnedCredits;
   stats.lastRunXp = metaRes.earnedXp;
   stats.isNewRecord = metaRes.isNewBestScore || metaRes.isNewBestWave;
@@ -1264,6 +1416,7 @@ function triggerPlayerDeath() {
     headshots: stats.headshots,
     accuracy,
     wave: stats.wave,
+    bestWave: metaStore.data.bestWave,
     score: stats.score,
     bestStreak: stats.bestStreak,
     earnedCredits: stats.lastRunCredits,
@@ -1427,6 +1580,12 @@ function registerKill({ enemyName, scoreValue, isHeadshot, isBoss, weaponLabel, 
       ? `+${totalAward} • UNLOCKED GOLD MASTER-TAPE!`
       : `+${totalAward} BONUS • DROP DEPLOYED`;
     hud.showCenterBanner('STATION DIRECTOR ELIMINATED', sub, '#f5a623', 2800);
+    hud.showRadioToast(pickQuip(QUIPS.boss.defeat, 'bossDefeat'), {
+      speaker: 'STATION DIRECTOR',
+      accent: '#f5a623',
+      priority: 2,
+      durationMs: 4200,
+    });
   } else if (stats.multikillCount === 2) {
     stats.score += 75 * scoreMult;
     hud.showCenterBanner('DOUBLE KILL', `+${75 * scoreMult} BONUS`, '#f5a623', 1800);
@@ -1583,6 +1742,7 @@ function triggerKillstreak(id) {
     ks.activeTime = def.duration || 22;
     soundEngine.playKillstreak?.('uav');
     hud.showCenterBanner('UAV ONLINE', 'HOSTILES REVEALED ON RADAR', '#38bdf8', 2400);
+    hud.showRadioToast(pickQuip(QUIPS.scorestreaks.uav, 'ks_uav'), { speaker: 'RECON // UAV', accent: '#38bdf8', priority: 2 });
   } else if (id === 'overcharge') {
     ks.activeTime = def.duration || 15;
     stats.health = stats.maxHealth;
@@ -1590,11 +1750,13 @@ function triggerKillstreak(id) {
     weapons.refillAllAmmo();
     soundEngine.playKillstreak?.('overcharge');
     hud.showCenterBanner('COMBAT STIM ACTIVE', 'FULL HP • AMMO REFILLED • SPEED BOOST', '#34d399', 2600);
+    hud.showRadioToast(pickQuip(QUIPS.scorestreaks.overcharge, 'ks_overcharge'), { speaker: 'MED BAY // STIM', accent: '#34d399', priority: 2 });
   } else if (id === 'airstrike') {
     ks.activeTime = def.duration || 3.0;
     const target = enemies.getClusterCenter();
     soundEngine.playKillstreak?.('airstrike');
     hud.showCenterBanner('AIRSTRIKE INBOUND', 'DANGER CLOSE — STAND CLEAR', '#f5a623', 2800);
+    hud.showRadioToast(pickQuip(QUIPS.scorestreaks.airstrike, 'ks_airstrike'), { speaker: 'AIR OPS', accent: '#f5a623', priority: 2 });
     vfxManager.spawnAirstrike(target, soundEngine, (bombPos, radius) => {
       handleExplosiveDamage(bombPos, radius || 11, 220, 'AIRSTRIKE');
     });
@@ -1691,7 +1853,12 @@ window.addEventListener('wheel', (e) => {
   weapons.cycleWeapon(e.deltaY > 0 ? 1 : -1);
 }, { passive: false });
 
+window.addEventListener('pointerdown', () => {
+  if (gameState === 'MENU') menuIdleSec = 0;
+});
+
 window.addEventListener('keydown', (e) => {
+  if (gameState === 'MENU') menuIdleSec = 0;
   const tag = document.activeElement?.tagName;
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
@@ -1864,6 +2031,22 @@ function animate(now) {
   }
 
   if (gameState === 'MENU' || gameState === 'LOBBY' || gameState === 'DEAD' || gameState === 'MATCH_END') {
+    // Easter Egg #7: 45s idle menu cassette tape-whir
+    if (gameState === 'MENU') {
+      menuIdleSec += dt;
+      if (menuIdleSec >= 45 && !idleWhirPlayed) {
+        idleWhirPlayed = true;
+        soundEngine.resume();
+        soundEngine.playTapeWhir?.();
+        const noteEl = document.querySelector('.menu-note');
+        if (noteEl) {
+          if (!defaultMenuNote) defaultMenuNote = noteEl.textContent || '';
+          noteEl.textContent = QUIPS.easterEggs.idleMenu;
+        }
+      }
+    } else {
+      menuIdleSec = 0;
+    }
     menuOrbitAngle += dt * 0.14;
     const radius = 34;
     const camX = Math.sin(menuOrbitAngle) * radius;
@@ -1968,7 +2151,8 @@ function animate(now) {
     playerState,
     hitMeshes,
     handleWeaponHit,
-    (pos, radius, maxDmg) => handleExplosiveDamage(pos, radius, maxDmg, 'FRAG')
+    (pos, radius, maxDmg) => handleExplosiveDamage(pos, radius, maxDmg, 'FRAG'),
+    handleWorldPropHit
   );
 
   if (typeof weapons.consumeShotEvents === 'function') {
@@ -1999,6 +2183,9 @@ function animate(now) {
     drops.update(dt, player.position, (def) => {
       soundEngine.playPickup?.(def.id);
       hud.showScorePopup(def.label, def.id === 'insta_kill' || def.id === 'double_pts');
+      if (QUIPS.drops[def.id]) {
+        hud.showRadioToast(QUIPS.drops[def.id], { speaker: 'SUPPLY DROP', accent: def.hex || '#38bdf8', priority: 0, durationMs: 2600 });
+      }
       if (def.id === 'ammo') {
         weapons.refillAllAmmo();
       } else if (def.id === 'medkit') {
@@ -2010,6 +2197,29 @@ function animate(now) {
         syncWeaponModifiers();
       }
     });
+
+    // Station Director boss phase quips (<=50% and <=20% HP)
+    const activeBoss = enemies.getActiveBoss();
+    if (activeBoss) {
+      const ratio = activeBoss.health / activeBoss.maxHealth;
+      if (!bossPhaseFlags.half && ratio <= 0.5) {
+        bossPhaseFlags.half = true;
+        hud.showRadioToast(pickQuip(QUIPS.boss.halfHp, 'bossHalf'), {
+          speaker: 'STATION DIRECTOR',
+          accent: '#f97316',
+          priority: 2,
+          durationMs: 3600,
+        });
+      } else if (!bossPhaseFlags.low && ratio <= 0.2) {
+        bossPhaseFlags.low = true;
+        hud.showRadioToast(pickQuip(QUIPS.boss.enraged, 'bossLow'), {
+          speaker: 'STATION DIRECTOR',
+          accent: '#ef4444',
+          priority: 2,
+          durationMs: 3800,
+        });
+      }
+    }
 
     // Wave Clear -> short celebration -> Between-Wave Perk Draft!
     const remaining = enemies.getRemainingInWave();
@@ -2031,6 +2241,8 @@ function animate(now) {
         '#34d399',
         1500
       );
+      const cLine = QUIPS.survival.waveClear[stats.wave] || pickQuip(QUIPS.survival.waveClear.loop, 'waveClearLoop');
+      hud.showRadioToast(cLine, { speaker: 'OUTPOST RADIO', accent: '#34d399', priority: 1, durationMs: 2800 });
     }
   }
 
