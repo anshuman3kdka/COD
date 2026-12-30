@@ -1,0 +1,26 @@
+{
+  "name": "dustline-ops",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lightweight 3D tactical wave-survival FPS built with Three.js & Vite for web portals.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 8000",
+    "build": "vite build",
+    "build:crazygames": "vite build --mode crazygames",
+    "build:poki": "vite build --mode poki",
+    "build:gd": "vite build --mode gd",
+    "build:gamepix": "vite build --mode gamepix",
+    "build:gamemonetize": "vite build --mode gamemonetize",
+    "preview": "vite preview --host 127.0.0.1 --port 8000"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.1.0",
+    "@fontsource/jetbrains-mono": "^5.1.0",
+    "@fontsource/rajdhani": "^5.1.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

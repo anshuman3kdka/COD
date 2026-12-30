@@ -16,7 +16,25 @@ export class HUDController {
       lowHealthPulse: document.getElementById('low-health-pulse'),
 
       compass: document.getElementById('compass-heading'),
+      compassZone: document.getElementById('compass-zone'),
       minimap: document.getElementById('minimap-canvas'),
+      waveBadge: document.getElementById('wave-badge'),
+      tdmScorebar: document.getElementById('tdm-scorebar'),
+      tdmAlphaScore: document.getElementById('tdm-alpha-score'),
+      tdmBravoScore: document.getElementById('tdm-bravo-score'),
+      tdmAlphaFill: document.getElementById('tdm-alpha-fill'),
+      tdmBravoFill: document.getElementById('tdm-bravo-fill'),
+      tdmClock: document.getElementById('tdm-clock'),
+      allyTags: document.getElementById('ally-tags'),
+      fragWarning: document.getElementById('frag-warning'),
+      bossBar: document.getElementById('boss-bar'),
+      bossBarName: document.getElementById('boss-bar-name'),
+      bossBarHp: document.getElementById('boss-bar-hp'),
+      bossBarFill: document.getElementById('boss-bar-fill'),
+      damageNumbers: document.getElementById('damage-numbers'),
+      aimLockHint: document.getElementById('aim-lock-hint'),
+      activePerks: document.getElementById('active-perks'),
+      mapSelector: document.getElementById('map-selector'),
       wave: document.getElementById('hud-wave'),
       enemies: document.getElementById('hud-enemies'),
       pillUav: document.getElementById('pill-uav'),
@@ -24,7 +42,13 @@ export class HUDController {
       pillStim: document.getElementById('pill-stim'),
       pillStimTime: document.getElementById('pill-stim-time'),
       pillAir: document.getElementById('pill-air'),
+      pillDbl: document.getElementById('pill-dbl'),
+      pillDblTime: document.getElementById('pill-dbl-time'),
+      pillInsta: document.getElementById('pill-insta'),
+      pillInstaTime: document.getElementById('pill-insta-time'),
 
+      btnHudMute: document.getElementById('btn-hud-mute'),
+      btnHudFs: document.getElementById('btn-hud-fs'),
       fps: document.getElementById('hud-fps'),
       score: document.getElementById('hud-score'),
       streak: document.getElementById('hud-streak'),
@@ -81,9 +105,38 @@ export class HUDController {
       btnDeploy: document.getElementById('btn-deploy'),
       btnResume: document.getElementById('btn-resume'),
       btnRestart: document.getElementById('btn-restart'),
+      btnPauseMenu: document.getElementById('btn-pause-menu'),
       btnRedeploy: document.getElementById('btn-redeploy'),
       btnMenu: document.getElementById('btn-menu'),
+      btnReviveAd: document.getElementById('btn-revive-ad'),
+      btnDoubleCreditsAd: document.getElementById('btn-double-credits-ad'),
+      btnGrenades: document.getElementById('hud-grenades'),
       loadoutCards: Array.from(document.querySelectorAll('.loadout-card')),
+
+      // Meta / Armory / Contracts
+      metaRank: document.getElementById('meta-rank'),
+      metaCredits: document.getElementById('meta-credits'),
+      metaBest: document.getElementById('meta-best'),
+      metaXpFill: document.getElementById('meta-xp-fill'),
+      contractsBadge: document.getElementById('contracts-badge'),
+      btnOpenArmory: document.getElementById('btn-open-armory'),
+      btnOpenContracts: document.getElementById('btn-open-contracts'),
+      metaOverlay: document.getElementById('meta-overlay'),
+      metaModalTitle: document.getElementById('meta-modal-title'),
+      metaModalCredits: document.getElementById('meta-modal-credits'),
+      btnMetaClose: document.getElementById('btn-meta-close'),
+      metaTabs: Array.from(document.querySelectorAll('.meta-tab')),
+      tabArmory: document.getElementById('tab-armory'),
+      tabContracts: document.getElementById('tab-contracts'),
+      upgradeGrid: document.getElementById('upgrade-grid'),
+      camoGrid: document.getElementById('camo-grid'),
+      contractList: document.getElementById('contract-list'),
+
+      // Perk Draft
+      perkOverlay: document.getElementById('perk-overlay'),
+      perkEyebrow: document.getElementById('perk-eyebrow'),
+      perkCards: document.getElementById('perk-cards'),
+      btnPerkReroll: document.getElementById('btn-perk-reroll'),
 
       menuSens: document.getElementById('menu-sens'),
       menuSensVal: document.getElementById('menu-sens-val'),
@@ -96,6 +149,54 @@ export class HUDController {
       pauseVol: document.getElementById('pause-vol'),
       pauseVolVal: document.getElementById('pause-vol-val'),
       pauseQuality: document.getElementById('pause-quality'),
+      menuDmgNums: document.getElementById('menu-dmg-nums'),
+      pauseDmgNums: document.getElementById('pause-dmg-nums'),
+      menuTouchMode: document.getElementById('menu-touch-mode'),
+      pauseTouchMode: document.getElementById('pause-touch-mode'),
+      menuMode: document.getElementById('menu-mode'),
+      menuDifficulty: document.getElementById('menu-difficulty'),
+      menuDiffWrap: document.getElementById('menu-diff-wrap'),
+      modeDiffRow: document.getElementById('mode-diff-row'),
+      menuSubtitle: document.getElementById('menu-subtitle'),
+
+      // Lobby
+      lobbyOverlay: document.getElementById('lobby-overlay'),
+      lobbyEyebrow: document.getElementById('lobby-eyebrow'),
+      lobbyStatusText: document.getElementById('lobby-status-text'),
+      lobbyAlphaSlots: document.getElementById('lobby-alpha-slots'),
+      lobbyBravoSlots: document.getElementById('lobby-bravo-slots'),
+      lobbyDiffLabel: document.getElementById('lobby-diff-label'),
+      btnLobbySkip: document.getElementById('btn-lobby-skip'),
+
+      // Live Tab Scoreboard
+      scoreboardOverlay: document.getElementById('scoreboard-overlay'),
+      sbMapLabel: document.getElementById('sb-map-label'),
+      sbAlphaScore: document.getElementById('sb-alpha-score'),
+      sbBravoScore: document.getElementById('sb-bravo-score'),
+      sbClock: document.getElementById('sb-clock'),
+      sbDiffLabel: document.getElementById('sb-diff-label'),
+      sbAlphaRows: document.getElementById('sb-alpha-rows'),
+      sbBravoRows: document.getElementById('sb-bravo-rows'),
+
+      // Respawn overlay
+      respawnOverlay: document.getElementById('respawn-overlay'),
+      respawnKiller: document.getElementById('respawn-killer'),
+      respawnCount: document.getElementById('respawn-count'),
+      btnRespawnSkip: document.getElementById('btn-respawn-skip'),
+      btnStreakBoostAd: document.getElementById('btn-streak-boost-ad'),
+
+      // End card extras
+      endModalCard: document.getElementById('end-modal-card'),
+      endEyebrow: document.getElementById('end-eyebrow'),
+      endTitle: document.getElementById('end-title'),
+      endSubtitle: document.getElementById('end-subtitle'),
+      tdmEndSummary: document.getElementById('tdm-end-summary'),
+      endAlphaScore: document.getElementById('end-alpha-score'),
+      endBravoScore: document.getElementById('end-bravo-score'),
+      endMvpLabel: document.getElementById('end-mvp-label'),
+      endScoreboard: document.getElementById('end-scoreboard'),
+      statSlot4Label: document.getElementById('stat-slot4-label'),
+      btnRedeployLabel: document.getElementById('btn-redeploy-label'),
 
       statKills: document.getElementById('stat-kills'),
       statHeadshots: document.getElementById('stat-headshots'),
@@ -103,6 +204,10 @@ export class HUDController {
       statWave: document.getElementById('stat-wave'),
       statScore: document.getElementById('stat-score'),
       statStreak: document.getElementById('stat-streak'),
+      statCredits: document.getElementById('stat-credits'),
+      statXp: document.getElementById('stat-xp'),
+      statRank: document.getElementById('stat-rank'),
+      newRecordBadge: document.getElementById('new-record-badge'),
     };
 
     this.minimapCtx = this.els.minimap ? this.els.minimap.getContext('2d') : null;
@@ -112,6 +217,34 @@ export class HUDController {
     this.lastHealth = 100;
     this.hurtFlash = 0;
 
+    // Pooled floating damage number DOM nodes (zero GC churn)
+    this._dmgPool = [];
+    this._dmgCursor = 0;
+    if (this.els.damageNumbers) {
+      for (let i = 0; i < 18; i++) {
+        const span = document.createElement('span');
+        span.className = 'dmg-num';
+        this.els.damageNumbers.appendChild(span);
+        this._dmgPool.push(span);
+      }
+    }
+
+    // Pooled overhead ally nametags (max 3 allies in 4v4 TDM)
+    this._allyTagPool = [];
+    if (this.els.allyTags) {
+      for (let i = 0; i < 3; i++) {
+        const el = document.createElement('div');
+        el.className = 'ally-tag';
+        el.innerHTML = `<span class="ally-tag-name"></span><div class="ally-tag-hp"><i></i></div><span class="ally-tag-chev">▼</span>`;
+        this.els.allyTags.appendChild(el);
+        this._allyTagPool.push({
+          root: el,
+          name: el.querySelector('.ally-tag-name'),
+          hpFill: el.querySelector('.ally-tag-hp > i'),
+        });
+      }
+    }
+
     this._bindEvents();
   }
 
@@ -119,8 +252,63 @@ export class HUDController {
     this.els.btnDeploy?.addEventListener('click', () => this.callbacks.onDeploy?.());
     this.els.btnResume?.addEventListener('click', () => this.callbacks.onResume?.());
     this.els.btnRestart?.addEventListener('click', () => this.callbacks.onRestart?.());
-    this.els.btnRedeploy?.addEventListener('click', () => this.callbacks.onRestart?.());
+    this.els.btnPauseMenu?.addEventListener('click', () => this.callbacks.onMenu?.());
+    this.els.btnRedeploy?.addEventListener('click', () => this.callbacks.onRedeploy?.());
     this.els.btnMenu?.addEventListener('click', () => this.callbacks.onMenu?.());
+    this.els.btnReviveAd?.addEventListener('click', () => this.callbacks.onReviveAd?.());
+    this.els.btnDoubleCreditsAd?.addEventListener('click', () => this.callbacks.onDoubleCreditsAd?.());
+    this.els.btnPerkReroll?.addEventListener('click', () => this.callbacks.onPerkReroll?.());
+    this.els.btnLobbySkip?.addEventListener('click', () => this.callbacks.onLobbySkip?.());
+    this.els.btnRespawnSkip?.addEventListener('click', () => this.callbacks.onRespawnSkip?.());
+    this.els.btnStreakBoostAd?.addEventListener('click', () => this.callbacks.onStreakBoostAd?.());
+    this.els.btnHudMute?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onToggleMute?.();
+    });
+    this.els.btnHudFs?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onToggleFullscreen?.();
+    });
+
+    // Clickable weapon slots, frag chip & killstreak chips
+    this.els.slots.forEach((chip, i) => {
+      chip?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onSlotClick?.(i + 1);
+      });
+    });
+    this.els.btnGrenades?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onGrenadeClick?.();
+    });
+    for (const id of ['uav', 'overcharge', 'airstrike']) {
+      this.els.ks[id]?.root?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onKillstreakClick?.(id);
+      });
+    }
+
+    // Armory / Contracts modal
+    const openMetaTab = (tab) => {
+      this.els.metaOverlay?.classList.remove('hidden');
+      if (this.els.metaModalTitle) {
+        this.els.metaModalTitle.textContent = tab === 'contracts' ? 'DAILY CONTRACTS' : 'ARMORY';
+      }
+      for (const b of this.els.metaTabs) {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      }
+      this.els.tabArmory?.classList.toggle('hidden', tab !== 'armory');
+      this.els.tabContracts?.classList.toggle('hidden', tab !== 'contracts');
+      this.callbacks.onMetaOpen?.(tab);
+    };
+    this.els.btnOpenArmory?.addEventListener('click', () => openMetaTab('armory'));
+    this.els.btnOpenContracts?.addEventListener('click', () => openMetaTab('contracts'));
+    this.els.btnMetaClose?.addEventListener('click', () => {
+      this.els.metaOverlay?.classList.add('hidden');
+    });
+    for (const tabBtn of this.els.metaTabs) {
+      tabBtn.addEventListener('click', () => openMetaTab(tabBtn.dataset.tab));
+    }
 
     // Loadout cards
     for (const card of this.els.loadoutCards) {
@@ -176,6 +364,66 @@ export class HUDController {
         syncQuality(btn.dataset.quality);
       });
     }
+
+    // Sync damage numbers toggle
+    const syncDmgNums = (val) => {
+      const enabled = val !== 'off';
+      for (const g of [this.els.menuDmgNums, this.els.pauseDmgNums]) {
+        if (!g) continue;
+        for (const btn of g.querySelectorAll('.seg-btn')) {
+          btn.classList.toggle('active', btn.dataset.val === (enabled ? 'on' : 'off'));
+        }
+      }
+      this.callbacks.onDamageNumbersChange?.(enabled);
+    };
+    for (const g of [this.els.menuDmgNums, this.els.pauseDmgNums]) {
+      g?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        syncDmgNums(btn.dataset.val);
+      });
+    }
+
+    // Sync touch UI mode toggle
+    const syncTouchMode = (mode) => {
+      for (const g of [this.els.menuTouchMode, this.els.pauseTouchMode]) {
+        if (!g) continue;
+        for (const btn of g.querySelectorAll('.seg-btn')) {
+          btn.classList.toggle('active', btn.dataset.val === mode);
+        }
+      }
+      this.callbacks.onTouchModeChange?.(mode);
+    };
+    for (const g of [this.els.menuTouchMode, this.els.pauseTouchMode]) {
+      g?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        syncTouchMode(btn.dataset.val);
+      });
+    }
+
+    // Mode toggle (TDM 4v4 / SURVIVAL)
+    this.els.menuMode?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      const mode = btn.dataset.mode === 'survival' ? 'survival' : 'tdm';
+      for (const b of this.els.menuMode.querySelectorAll('.seg-btn')) {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      }
+      this._syncModeLayout(mode);
+      this.callbacks.onModeChange?.(mode);
+    });
+
+    // Difficulty toggle
+    this.els.menuDifficulty?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      const diff = btn.dataset.diff || 'standard';
+      for (const b of this.els.menuDifficulty.querySelectorAll('.seg-btn')) {
+        b.classList.toggle('active', b.dataset.diff === diff);
+      }
+      this.callbacks.onDifficultyChange?.(diff);
+    });
   }
 
   showMenu() {
@@ -183,6 +431,10 @@ export class HUDController {
     this.els.hud?.classList.add('hidden');
     this.els.pause?.classList.add('hidden');
     this.els.death?.classList.add('hidden');
+    this.els.lobbyOverlay?.classList.add('hidden');
+    this.els.scoreboardOverlay?.classList.add('hidden');
+    this.els.respawnOverlay?.classList.add('hidden');
+    this.els.perkOverlay?.classList.add('hidden');
     this.els.sniperScope?.classList.add('hidden');
     if (this.els.damageVignette) this.els.damageVignette.style.opacity = '0';
     if (this.els.stimVignette) this.els.stimVignette.style.opacity = '0';
@@ -196,20 +448,408 @@ export class HUDController {
     this.els.menu?.classList.add('hidden');
     this.els.pause?.classList.add('hidden');
     this.els.death?.classList.add('hidden');
+    this.els.lobbyOverlay?.classList.add('hidden');
+    this.els.respawnOverlay?.classList.add('hidden');
+    this.els.perkOverlay?.classList.add('hidden');
+    this.els.metaOverlay?.classList.add('hidden');
     this.els.hud?.classList.remove('hidden');
+  }
+
+  showLobby({ mapName, diffLabel, alphaList = [], bravoList = [], playerRank = 1 }) {
+    this.els.menu?.classList.add('hidden');
+    this.els.hud?.classList.add('hidden');
+    this.els.pause?.classList.add('hidden');
+    this.els.death?.classList.add('hidden');
+    this.els.scoreboardOverlay?.classList.add('hidden');
+    this.els.respawnOverlay?.classList.add('hidden');
+    this.els.lobbyOverlay?.classList.remove('hidden');
+
+    if (this.els.lobbyEyebrow) this.els.lobbyEyebrow.textContent = `TDM 4v4 // ${mapName || 'OUTPOST DUSTLINE'}`;
+    if (this.els.lobbyDiffLabel) this.els.lobbyDiffLabel.textContent = diffLabel || 'QUICK PLAY';
+    if (this.els.lobbyStatusText) this.els.lobbyStatusText.textContent = 'ASSEMBLING SQUADS...';
+
+    const makeSlot = (rank, name, ping, isYou = false, filled = false) => {
+      const div = document.createElement('div');
+      div.className = `lobby-slot${filled ? ' filled' : ''}${isYou ? ' is-you' : ''}`;
+      div.innerHTML = `<span class="ls-rank">${filled ? `LV ${rank}` : '--'}</span><span class="ls-name">${filled ? name : 'Searching...'}</span><span class="ls-ping">${filled ? `${ping}ms` : ''}</span>`;
+      return div;
+    };
+
+    const alphaEls = [];
+    const bravoEls = [];
+    if (this.els.lobbyAlphaSlots) {
+      this.els.lobbyAlphaSlots.innerHTML = '';
+      const youEl = makeSlot(playerRank, 'YOU', 14, true, true);
+      this.els.lobbyAlphaSlots.appendChild(youEl);
+      for (const b of alphaList) {
+        const el = makeSlot(b.rank, b.gamertag, b.pingBase, false, false);
+        this.els.lobbyAlphaSlots.appendChild(el);
+        alphaEls.push({ el, b });
+      }
+    }
+    if (this.els.lobbyBravoSlots) {
+      this.els.lobbyBravoSlots.innerHTML = '';
+      for (const b of bravoList) {
+        const el = makeSlot(b.rank, b.gamertag, b.pingBase, false, false);
+        this.els.lobbyBravoSlots.appendChild(el);
+        bravoEls.push({ el, b });
+      }
+    }
+    return { alphaEls, bravoEls };
+  }
+
+  fillLobbySlot(slotObj) {
+    if (!slotObj?.el || !slotObj.b) return;
+    slotObj.el.classList.add('filled');
+    slotObj.el.innerHTML = `<span class="ls-rank">LV ${slotObj.b.rank}</span><span class="ls-name">${slotObj.b.gamertag}</span><span class="ls-ping">${slotObj.b.pingBase}ms</span>`;
+  }
+
+  setLobbyReady() {
+    if (this.els.lobbyStatusText) this.els.lobbyStatusText.textContent = 'SQUADS READY — DEPLOYING';
+  }
+
+  setScoreboardVisible(visible) {
+    this.els.scoreboardOverlay?.classList.toggle('hidden', !visible);
+  }
+
+  updateScoreboard({ mapName, diffLabel, alphaScore, bravoScore, clockText, alphaRows = [], bravoRows = [] }) {
+    if (this.els.sbMapLabel) this.els.sbMapLabel.textContent = `${mapName || 'OUTPOST DUSTLINE'} // TDM 4v4`;
+    if (this.els.sbAlphaScore) this.els.sbAlphaScore.textContent = String(alphaScore ?? 0);
+    if (this.els.sbBravoScore) this.els.sbBravoScore.textContent = String(bravoScore ?? 0);
+    if (this.els.sbClock) this.els.sbClock.textContent = clockText || '4:00';
+    if (this.els.sbDiffLabel) this.els.sbDiffLabel.textContent = diffLabel || 'QUICK PLAY';
+
+    const renderTeam = (container, rows) => {
+      if (!container) return;
+      container.innerHTML = '';
+      const sorted = [...rows].sort((a, b) => (b.score - a.score) || (b.kills - a.kills));
+      for (const r of sorted) {
+        const div = document.createElement('div');
+        div.className = `sb-row${r.isYou ? ' is-you' : ''}${r.alive === false ? ' is-dead' : ''}`;
+        const pCls = r.ping >= 95 ? 'ping-high' : r.ping >= 55 ? 'ping-mid' : 'ping-good';
+        div.innerHTML = `
+          <span class="sb-op"><span class="sb-rank">LV${r.rank}</span><span>${r.name}</span></span>
+          <span>${r.kills}</span>
+          <span>${r.deaths}</span>
+          <span>${r.assists}</span>
+          <span>${r.score}</span>
+          <span class="${pCls}">${r.ping}ms</span>
+        `;
+        container.appendChild(div);
+      }
+    };
+    renderTeam(this.els.sbAlphaRows, alphaRows);
+    renderTeam(this.els.sbBravoRows, bravoRows);
+  }
+
+  showRespawn({ killerName, weaponLabel, killerHp, timeLeft, canBoost = false }) {
+    this.els.respawnOverlay?.classList.remove('hidden');
+    this.els.sniperScope?.classList.add('hidden');
+    if (this.els.respawnKiller) {
+      this.els.respawnKiller.textContent = `Killed by ${killerName || 'HOSTILE'} • ${weaponLabel || 'MK4'} • ${killerHp ?? 0} HP`;
+    }
+    if (this.els.respawnCount) {
+      this.els.respawnCount.textContent = `RESPAWNING IN ${Math.max(0, timeLeft).toFixed(1)}s`;
+    }
+    this.els.btnStreakBoostAd?.classList.toggle('hidden', !canBoost);
+  }
+
+  hideRespawn() {
+    this.els.respawnOverlay?.classList.add('hidden');
+  }
+
+  updateAllyTags(items = []) {
+    for (let i = 0; i < this._allyTagPool.length; i++) {
+      const slot = this._allyTagPool[i];
+      const item = items[i];
+      if (!item || !item.visible) {
+        slot.root.style.transform = 'translate(-9999px, -9999px)';
+        continue;
+      }
+      slot.name.textContent = item.gamertag;
+      slot.hpFill.style.width = `${Math.max(0, Math.min(100, (item.health / item.maxHealth) * 100)).toFixed(0)}%`;
+      slot.root.style.opacity = item.dimmed ? '0.45' : '0.92';
+      slot.root.style.transform = `translate(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px) translate(-50%, -100%)`;
+    }
+  }
+
+  setFragWarning(visible) {
+    this.els.fragWarning?.classList.toggle('hidden', !visible);
   }
 
   showPause() {
     this.els.menu?.classList.add('hidden');
     this.els.death?.classList.add('hidden');
+    this.els.perkOverlay?.classList.add('hidden');
     this.els.hud?.classList.remove('hidden');
     this.els.sniperScope?.classList.add('hidden');
     this.els.pause?.classList.remove('hidden');
   }
 
+  showPerkDraft(waveCleared, choices, onPick, rerollAvailable = true) {
+    this.els.sniperScope?.classList.add('hidden');
+    this.els.pause?.classList.add('hidden');
+    this.els.perkOverlay?.classList.remove('hidden');
+    if (this.els.perkEyebrow) {
+      this.els.perkEyebrow.textContent = `WAVE ${waveCleared} CLEAR // RESUPPLY DROP`;
+    }
+    if (this.els.btnPerkReroll) {
+      this.els.btnPerkReroll.disabled = !rerollAvailable;
+      this.els.btnPerkReroll.style.opacity = rerollAvailable ? '' : '0.45';
+    }
+    if (this.els.perkCards) {
+      this.els.perkCards.innerHTML = '';
+      choices.forEach((perk, idx) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'perk-card';
+        card.style.setProperty('--perk-color', perk.color || '#f5a623');
+        card.innerHTML = `
+          <div class="perk-top">
+            <span class="perk-tag">${perk.tag}</span>
+            <span class="perk-key">[${idx + 1}]</span>
+          </div>
+          <div class="perk-name">${perk.name}</div>
+          <div class="perk-desc">${perk.desc}</div>
+          <div class="perk-rarity">${perk.rarity}</div>
+        `;
+        card.addEventListener('click', () => onPick?.(perk.id));
+        this.els.perkCards.appendChild(card);
+      });
+    }
+  }
+
+  hidePerkDraft() {
+    this.els.perkOverlay?.classList.add('hidden');
+  }
+
+  syncSettingsUI({
+    sensitivity = 1.0,
+    volume = 0.8,
+    quality = 'high',
+    muted = false,
+    damageNumbers = true,
+    touchMode = 'auto',
+    gameMode = 'tdm',
+    difficulty = 'standard',
+  } = {}) {
+    if (this.els.menuSens) this.els.menuSens.value = sensitivity;
+    if (this.els.pauseSens) this.els.pauseSens.value = sensitivity;
+    if (this.els.menuSensVal) this.els.menuSensVal.textContent = Number(sensitivity).toFixed(2);
+    if (this.els.pauseSensVal) this.els.pauseSensVal.textContent = Number(sensitivity).toFixed(2);
+    const pct = `${Math.round(volume * 100)}%`;
+    if (this.els.menuVol) this.els.menuVol.value = volume;
+    if (this.els.pauseVol) this.els.pauseVol.value = volume;
+    if (this.els.menuVolVal) this.els.menuVolVal.textContent = pct;
+    if (this.els.pauseVolVal) this.els.pauseVolVal.textContent = pct;
+    for (const g of [this.els.menuQuality, this.els.pauseQuality]) {
+      if (!g) continue;
+      for (const btn of g.querySelectorAll('.seg-btn')) {
+        btn.classList.toggle('active', btn.dataset.quality === quality);
+      }
+    }
+    for (const g of [this.els.menuDmgNums, this.els.pauseDmgNums]) {
+      if (!g) continue;
+      for (const btn of g.querySelectorAll('.seg-btn')) {
+        btn.classList.toggle('active', btn.dataset.val === (damageNumbers ? 'on' : 'off'));
+      }
+    }
+    for (const g of [this.els.menuTouchMode, this.els.pauseTouchMode]) {
+      if (!g) continue;
+      for (const btn of g.querySelectorAll('.seg-btn')) {
+        btn.classList.toggle('active', btn.dataset.val === touchMode);
+      }
+    }
+    if (this.els.menuMode) {
+      for (const btn of this.els.menuMode.querySelectorAll('.seg-btn')) {
+        btn.classList.toggle('active', btn.dataset.mode === gameMode);
+      }
+    }
+    this._syncModeLayout(gameMode);
+    if (this.els.menuDifficulty) {
+      for (const btn of this.els.menuDifficulty.querySelectorAll('.seg-btn')) {
+        btn.classList.toggle('active', btn.dataset.diff === difficulty);
+      }
+    }
+    this.setMutedState(muted);
+  }
+
+  _syncModeLayout(mode) {
+    const isTdm = mode !== 'survival';
+    this.els.menuDiffWrap?.classList.toggle('hidden', isTdm);
+    this.els.modeDiffRow?.classList.toggle('tdm-only', isTdm);
+    if (this.els.menuSubtitle) {
+      this.els.menuSubtitle.textContent = isTdm
+        ? '4v4 TEAM DEATHMATCH • FIRST TO 35 KILLS'
+        : 'HOLD OUTPOST DUSTLINE AGAINST ESCALATING HOSTILE SQUADS';
+    }
+  }
+
+  setCompassZone(name) {
+    if (this.els.compassZone) {
+      this.els.compassZone.textContent = name || 'OUTPOST DUSTLINE';
+    }
+  }
+
+  renderMapSelector({ mapDefs, unlockedMaps, selectedMap, bestWave, credits, onSelectMap }) {
+    if (!this.els.mapSelector) return;
+    this.els.mapSelector.innerHTML = '';
+    for (const m of mapDefs) {
+      const unlocked = unlockedMaps.includes(m.id) || (m.unlockWave > 0 && bestWave >= m.unlockWave);
+      const active = selectedMap === m.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `map-chip${active ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+      const sub = active ? 'ACTIVE' : unlocked ? 'SELECT' : `W${m.unlockWave} / ${m.cost} CR`;
+      btn.innerHTML = `
+        <span class="map-chip-name">${m.label}</span>
+        <span class="map-chip-sub">${sub}</span>
+      `;
+      if (!unlocked && credits < m.cost) {
+        btn.title = `Reach Wave ${m.unlockWave} or earn ${m.cost} Credits`;
+      }
+      btn.addEventListener('click', () => onSelectMap?.(m.id));
+      this.els.mapSelector.appendChild(btn);
+    }
+  }
+
+  renderActivePerks(perkState = {}, perkDefs = []) {
+    if (!this.els.activePerks) return;
+    this.els.activePerks.innerHTML = '';
+    for (const def of perkDefs) {
+      const stacks = perkState[def.id] || 0;
+      if (stacks <= 0) continue;
+      const chip = document.createElement('span');
+      chip.className = 'active-perk-chip';
+      chip.style.setProperty('--perk-color', def.color || '#f5a623');
+      const shortName = def.name.split(' ')[0];
+      chip.textContent = stacks > 1 ? `${shortName} ×${stacks}` : shortName;
+      this.els.activePerks.appendChild(chip);
+    }
+  }
+
+  spawnDamageNumber(amount, screenX, screenY, { isHeadshot = false, isKill = false, isOvercharge = false } = {}) {
+    if (this._dmgPool.length === 0) return;
+    const el = this._dmgPool[this._dmgCursor];
+    this._dmgCursor = (this._dmgCursor + 1) % this._dmgPool.length;
+    el.className = `dmg-num${isOvercharge ? ' overcharge' : isKill ? ' kill' : isHeadshot ? ' hs' : ''}`;
+    el.textContent = isHeadshot ? `${amount}!` : String(amount);
+    const jitterX = (Math.random() - 0.5) * 18;
+    const jitterY = (Math.random() - 0.5) * 10;
+    el.style.transform = `translate(${(screenX + jitterX).toFixed(1)}px, ${(screenY + jitterY).toFixed(1)}px) translate(-50%, -50%)`;
+    void el.offsetWidth;
+    el.classList.add('pop');
+  }
+
+  setAimLockHintVisible(visible) {
+    this.els.aimLockHint?.classList.toggle('hidden', !visible);
+  }
+
+  setMutedState(muted) {
+    if (!this.els.btnHudMute) return;
+    this.els.btnHudMute.classList.toggle('muted', Boolean(muted));
+    this.els.btnHudMute.textContent = muted ? 'MUTE' : 'SFX';
+  }
+
+  renderMetaSummary({ rankInfo, credits, bestWave, bestScore, hasClaimable }) {
+    if (this.els.metaRank) this.els.metaRank.textContent = `LV ${rankInfo.rank}`;
+    if (this.els.metaCredits) this.els.metaCredits.textContent = credits.toLocaleString();
+    if (this.els.metaModalCredits) this.els.metaModalCredits.textContent = credits.toLocaleString();
+    if (this.els.metaBest) this.els.metaBest.textContent = `W${Math.max(1, bestWave || 0)} • ${(bestScore || 0).toLocaleString()}`;
+    if (this.els.metaXpFill) this.els.metaXpFill.style.width = `${rankInfo.pct.toFixed(1)}%`;
+    this.els.contractsBadge?.classList.toggle('hidden', !hasClaimable);
+  }
+
+  renderArmory({ upgrades, upgradeDefs, camos, unlockedCamos, selectedCamo, credits, getCost, onBuyUpgrade, onCamo }) {
+    if (this.els.upgradeGrid) {
+      this.els.upgradeGrid.innerHTML = '';
+      for (const def of upgradeDefs) {
+        const tier = upgrades[def.id] || 0;
+        const cost = getCost(def.id, tier);
+        const card = document.createElement('div');
+        card.className = 'upgrade-card';
+        const pips = Array.from({ length: def.maxTier }, (_, i) =>
+          `<span class="u-pip${i < tier ? ' filled' : ''}"></span>`
+        ).join('');
+        card.innerHTML = `
+          <div>
+            <div class="u-name">${def.name}</div>
+            <div class="u-desc">${def.desc}</div>
+            <div class="u-pips">${pips}</div>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'buy-btn';
+        if (cost === null) {
+          btn.textContent = 'MAX';
+          btn.disabled = true;
+        } else {
+          btn.textContent = `${cost} CR`;
+          btn.disabled = credits < cost;
+          btn.addEventListener('click', () => onBuyUpgrade?.(def.id));
+        }
+        card.appendChild(btn);
+        this.els.upgradeGrid.appendChild(card);
+      }
+    }
+
+    if (this.els.camoGrid) {
+      this.els.camoGrid.innerHTML = '';
+      for (const camo of camos) {
+        const owned = unlockedCamos.includes(camo.id);
+        const active = selectedCamo === camo.id;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `camo-card${active ? ' active' : ''}`;
+        card.innerHTML = `
+          <div class="camo-swatch" style="background: linear-gradient(135deg, #${camo.gunmetal.toString(16).padStart(6, '0')} 50%, #${camo.tan.toString(16).padStart(6, '0')} 50%)"></div>
+          <div class="camo-name">${camo.name}</div>
+          <div class="camo-cost">${active ? 'EQUIPPED' : owned ? 'EQUIP' : `${camo.cost} CR`}</div>
+        `;
+        card.addEventListener('click', () => onCamo?.(camo.id));
+        this.els.camoGrid.appendChild(card);
+      }
+    }
+  }
+
+  renderContracts(items, onClaim) {
+    if (!this.els.contractList) return;
+    this.els.contractList.innerHTML = '';
+    for (const c of items) {
+      const done = c.progress >= c.target;
+      const row = document.createElement('div');
+      row.className = 'contract-row';
+      row.innerHTML = `
+        <div>
+          <div class="c-label">${c.label}</div>
+          <div class="c-prog">${Math.min(c.progress, c.target)} / ${c.target} • REWARD: ${c.reward} CR</div>
+        </div>
+      `;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `buy-btn${c.claimed ? ' equipped' : ''}`;
+      if (c.claimed) {
+        btn.textContent = 'CLAIMED';
+        btn.disabled = true;
+      } else if (done) {
+        btn.textContent = `CLAIM +${c.reward}`;
+        btn.addEventListener('click', () => onClaim?.(c.id));
+      } else {
+        btn.textContent = 'ACTIVE';
+        btn.disabled = true;
+      }
+      row.appendChild(btn);
+      this.els.contractList.appendChild(row);
+    }
+  }
+
   showDeath(stats = {}) {
     this.els.menu?.classList.add('hidden');
     this.els.pause?.classList.add('hidden');
+    this.els.perkOverlay?.classList.add('hidden');
+    this.els.respawnOverlay?.classList.add('hidden');
+    this.els.scoreboardOverlay?.classList.add('hidden');
     this.els.hud?.classList.add('hidden');
     this.els.sniperScope?.classList.add('hidden');
     this.els.death?.classList.remove('hidden');
@@ -218,12 +858,67 @@ export class HUDController {
       this.els.lowHealthPulse.style.opacity = '0';
     }
 
+    // Reset survival visual defaults
+    if (this.els.endModalCard) this.els.endModalCard.className = 'modal-card panel kia-card';
+    if (this.els.endEyebrow) { this.els.endEyebrow.textContent = 'OPERATOR DOWN'; this.els.endEyebrow.className = 'modal-eyebrow kia'; }
+    if (this.els.endTitle) { this.els.endTitle.textContent = 'KILLED IN ACTION'; this.els.endTitle.className = 'modal-title kia'; }
+    if (this.els.endSubtitle) this.els.endSubtitle.textContent = 'AFTER-ACTION DEBRIEF // OUTPOST DUSTLINE';
+    if (this.els.statSlot4Label) this.els.statSlot4Label.textContent = 'WAVE REACHED';
+    if (this.els.btnRedeployLabel) this.els.btnRedeployLabel.textContent = 'REDEPLOY';
+    this.els.tdmEndSummary?.classList.add('hidden');
+
     if (this.els.statKills) this.els.statKills.textContent = String(stats.kills ?? 0);
     if (this.els.statHeadshots) this.els.statHeadshots.textContent = String(stats.headshots ?? 0);
     if (this.els.statAccuracy) this.els.statAccuracy.textContent = `${Math.round(stats.accuracy ?? 0)}%`;
     if (this.els.statWave) this.els.statWave.textContent = String(stats.wave ?? 1);
     if (this.els.statScore) this.els.statScore.textContent = (stats.score ?? 0).toLocaleString();
     if (this.els.statStreak) this.els.statStreak.textContent = String(stats.bestStreak ?? 0);
+    if (this.els.statCredits) this.els.statCredits.textContent = String(stats.earnedCredits ?? 0);
+    if (this.els.statXp) this.els.statXp.textContent = String(stats.earnedXp ?? 0);
+    if (this.els.statRank) this.els.statRank.textContent = String(stats.rank ?? 1);
+    this.els.newRecordBadge?.classList.toggle('hidden', !stats.isNewRecord);
+
+    if (this.els.btnReviveAd) {
+      this.els.btnReviveAd.disabled = !stats.canRevive;
+      this.els.btnReviveAd.classList.toggle('hidden', !stats.canRevive);
+    }
+    if (this.els.btnDoubleCreditsAd) {
+      this.els.btnDoubleCreditsAd.disabled = Boolean(stats.creditsDoubled);
+      this.els.btnDoubleCreditsAd.textContent = stats.creditsDoubled ? '✓ 2× CREDITS CLAIMED' : '▶ 2× CREDITS (AD)';
+    }
+  }
+
+  showMatchEnd(stats = {}) {
+    this.showDeath({ ...stats, canRevive: false });
+    const outcome = stats.outcome || 'DEFEAT'; // 'VICTORY' | 'DEFEAT' | 'DRAW'
+    const cls = outcome === 'VICTORY' ? 'victory' : outcome === 'DRAW' ? 'draw' : 'kia';
+    if (this.els.endModalCard) this.els.endModalCard.className = `modal-card panel wide-end ${cls}-card`;
+    if (this.els.endEyebrow) {
+      this.els.endEyebrow.textContent = `TDM 4v4 // ${stats.mapName || 'OUTPOST DUSTLINE'}`;
+      this.els.endEyebrow.className = `modal-eyebrow ${cls}`;
+    }
+    if (this.els.endTitle) {
+      this.els.endTitle.textContent = outcome;
+      this.els.endTitle.className = `modal-title ${cls}`;
+    }
+    if (this.els.endSubtitle) this.els.endSubtitle.textContent = 'TDM 4v4 • MATCH COMPLETE';
+    if (this.els.statSlot4Label) this.els.statSlot4Label.textContent = 'DEATHS';
+    if (this.els.statWave) this.els.statWave.textContent = String(stats.deaths ?? 0);
+    if (this.els.btnRedeployLabel) this.els.btnRedeployLabel.textContent = 'PLAY AGAIN';
+
+    this.els.tdmEndSummary?.classList.remove('hidden');
+    if (this.els.endAlphaScore) this.els.endAlphaScore.textContent = String(stats.alphaScore ?? 0);
+    if (this.els.endBravoScore) this.els.endBravoScore.textContent = String(stats.bravoScore ?? 0);
+    if (this.els.endMvpLabel) this.els.endMvpLabel.textContent = `MVP: ${stats.mvpName || 'YOU'} (${stats.mvpKills ?? 0} K)`;
+    if (this.els.endScoreboard) {
+      const renderCol = (rows) => {
+        const sorted = [...rows].sort((a, b) => (b.score - a.score) || (b.kills - a.kills));
+        return `<div class="tdm-end-col">${sorted
+          .map((r) => `<div class="tdm-end-row${r.isYou ? ' is-you' : ''}"><span>${r.name}</span><span>${r.kills}/${r.deaths}/${r.assists}</span></div>`)
+          .join('')}</div>`;
+      };
+      this.els.endScoreboard.innerHTML = renderCol(stats.alphaRows || []) + renderCol(stats.bravoRows || []);
+    }
   }
 
   clearTransient() {
@@ -238,6 +933,16 @@ export class HUDController {
     this.els.centerBanner?.classList.add('hidden');
     this.els.reloadWrap?.classList.add('hidden');
     this.els.lowAmmo?.classList.add('hidden');
+    this.els.bossBar?.classList.add('hidden');
+    this.els.aimLockHint?.classList.add('hidden');
+    this.els.fragWarning?.classList.add('hidden');
+    this.els.respawnOverlay?.classList.add('hidden');
+    this.els.scoreboardOverlay?.classList.add('hidden');
+    this.updateAllyTags([]);
+    if (this.els.activePerks) this.els.activePerks.innerHTML = '';
+    for (const el of this._dmgPool) {
+      el.className = 'dmg-num';
+    }
     if (this.els.lowHealthPulse) {
       this.els.lowHealthPulse.classList.remove('active');
       this.els.lowHealthPulse.style.opacity = '0';
@@ -290,14 +995,14 @@ export class HUDController {
     }, 980);
   }
 
-  pushKillFeed(killer, victim, weaponName, isHeadshot = false) {
+  pushKillFeed(killer, victim, weaponName, isHeadshot = false, killerTeam = null, victimTeam = null) {
     const feed = this.els.killFeed;
     if (!feed) return;
     const row = document.createElement('div');
     row.className = `kf-entry${isHeadshot ? ' headshot' : ''}`;
 
     const kSpan = document.createElement('span');
-    kSpan.className = 'kf-killer';
+    kSpan.className = `kf-killer${killerTeam ? ` team-${killerTeam}` : ''}`;
     kSpan.textContent = killer;
 
     const wSpan = document.createElement('span');
@@ -315,7 +1020,7 @@ export class HUDController {
     }
 
     const vSpan = document.createElement('span');
-    vSpan.className = 'kf-victim';
+    vSpan.className = `kf-victim${victimTeam ? ` team-${victimTeam}` : ''}`;
     vSpan.textContent = victim;
     row.appendChild(vSpan);
 
@@ -487,12 +1192,26 @@ export class HUDController {
       }
     }
 
-    // 4. Wave / Score / Streak
-    if (this.els.wave) {
-      this.els.wave.textContent = state.intermission ? 'INTERMISSION' : `WAVE ${state.wave ?? 1}`;
-    }
-    if (this.els.enemies) {
-      this.els.enemies.textContent = String(state.enemiesRemaining ?? 0);
+    // 4. Wave / TDM Scorebar / Score / Streak
+    const isTdm = state.mode === 'tdm';
+    this.els.waveBadge?.classList.toggle('hidden', isTdm);
+    this.els.tdmScorebar?.classList.toggle('hidden', !isTdm);
+    if (isTdm) {
+      const a = state.tdmAlphaScore ?? 0;
+      const b = state.tdmBravoScore ?? 0;
+      const goal = state.tdmScoreLimit ?? 35;
+      if (this.els.tdmAlphaScore) this.els.tdmAlphaScore.textContent = String(a);
+      if (this.els.tdmBravoScore) this.els.tdmBravoScore.textContent = String(b);
+      if (this.els.tdmAlphaFill) this.els.tdmAlphaFill.style.width = `${Math.min(100, (a / goal) * 100).toFixed(1)}%`;
+      if (this.els.tdmBravoFill) this.els.tdmBravoFill.style.width = `${Math.min(100, (b / goal) * 100).toFixed(1)}%`;
+      if (this.els.tdmClock) this.els.tdmClock.textContent = state.tdmClockText || '4:00';
+    } else {
+      if (this.els.wave) {
+        this.els.wave.textContent = state.intermission ? 'INTERMISSION' : `WAVE ${state.wave ?? 1}`;
+      }
+      if (this.els.enemies) {
+        this.els.enemies.textContent = String(state.enemiesRemaining ?? 0);
+      }
     }
     if (this.els.score) {
       this.els.score.textContent = (state.score ?? 0).toLocaleString();
@@ -501,10 +1220,24 @@ export class HUDController {
       this.els.streak.textContent = String(state.streak ?? 0);
     }
 
+    // 4b. Boss Health Bar
+    const boss = state.boss;
+    this.els.bossBar?.classList.toggle('hidden', !boss);
+    if (boss) {
+      if (this.els.bossBarName) this.els.bossBarName.textContent = boss.name;
+      if (this.els.bossBarHp) this.els.bossBarHp.textContent = `${boss.health} / ${boss.maxHealth}`;
+      if (this.els.bossBarFill) {
+        const bpct = Math.max(0, Math.min(100, (boss.health / boss.maxHealth) * 100));
+        this.els.bossBarFill.style.width = `${bpct.toFixed(1)}%`;
+      }
+    }
+
     // 5. Status Pills
     const uavLeft = state.uavTimeLeft ?? 0;
     const stimLeft = state.stimTimeLeft ?? 0;
     const airActive = Boolean(state.airstrikeActive);
+    const dblLeft = state.doublePtsLeft ?? 0;
+    const instaLeft = state.instaKillLeft ?? 0;
     this.els.pillUav?.classList.toggle('hidden', uavLeft <= 0);
     if (this.els.pillUavTime && uavLeft > 0) {
       this.els.pillUavTime.textContent = `${Math.ceil(uavLeft)}s`;
@@ -514,6 +1247,14 @@ export class HUDController {
       this.els.pillStimTime.textContent = `${Math.ceil(stimLeft)}s`;
     }
     this.els.pillAir?.classList.toggle('hidden', !airActive);
+    this.els.pillDbl?.classList.toggle('hidden', dblLeft <= 0);
+    if (this.els.pillDblTime && dblLeft > 0) {
+      this.els.pillDblTime.textContent = `${Math.ceil(dblLeft)}s`;
+    }
+    this.els.pillInsta?.classList.toggle('hidden', instaLeft <= 0);
+    if (this.els.pillInstaTime && instaLeft > 0) {
+      this.els.pillInstaTime.textContent = `${Math.ceil(instaLeft)}s`;
+    }
 
     // 6. Killstreak Bar
     let anyReady = false;
@@ -685,20 +1426,21 @@ export class HUDController {
       const px = cx + bx;
       const py = cy + by;
 
-      // Blip halo when firing
-      if (b.firing) {
+      // Blip halo when firing (enemies only)
+      const isAlly = b.team === 'alpha';
+      if (b.firing && !isAlly) {
         ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
         ctx.beginPath();
         ctx.arc(px, py, 7, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      ctx.fillStyle = b.type === 'heavy' ? '#f97316' : '#ef4444';
+      ctx.fillStyle = isAlly ? '#38bdf8' : b.type === 'heavy' ? '#f97316' : '#ef4444';
       ctx.beginPath();
       if (clamped) {
         ctx.arc(px, py, 3, 0, Math.PI * 2);
       } else {
-        ctx.arc(px, py, b.type === 'heavy' ? 4.2 : 3.5, 0, Math.PI * 2);
+        ctx.arc(px, py, isAlly ? 3.4 : b.type === 'heavy' ? 4.2 : 3.5, 0, Math.PI * 2);
       }
       ctx.fill();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';

@@ -26,7 +26,8 @@ export const SURFACE_TYPES = {
 export const WEAPONS = {
   m4a1: {
     id: 'm4a1',
-    name: 'M4A1 Tactical',
+    name: 'MK4 Carbine',
+    shortName: 'MK4',
     category: 'ASSAULT RIFLE',
     fireMode: 'auto',
     rpm: 720,
@@ -50,7 +51,8 @@ export const WEAPONS = {
   },
   mp7: {
     id: 'mp7',
-    name: 'MP7 CQB',
+    name: 'K7 PDW',
+    shortName: 'K7',
     category: 'SMG',
     fireMode: 'auto',
     rpm: 920,
@@ -74,7 +76,8 @@ export const WEAPONS = {
   },
   m24: {
     id: 'm24',
-    name: 'M24 SWS',
+    name: 'SR-24 Recon',
+    shortName: 'SR-24',
     category: 'SNIPER RIFLE',
     fireMode: 'bolt',
     rpm: 52,
@@ -164,6 +167,23 @@ export const ENEMY_TYPES = {
     scale: 0.98,
     primaryColor: 0x7c6b50,
     accentColor: 0x2b302a,
+  },
+  boss: {
+    id: 'boss',
+    name: 'WARLORD',
+    maxHealth: 560,
+    speed: 3.4,
+    damage: 16,
+    fireRate: 8.0,
+    burstCount: 8,
+    burstCooldown: 1.55,
+    accuracy: 0.72,
+    range: 46,
+    scoreValue: 750,
+    scale: 1.32,
+    primaryColor: 0x3b1d1d,
+    accentColor: 0xf5a623,
+    isBoss: true,
   },
 };
 

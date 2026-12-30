@@ -404,6 +404,7 @@ export class VFXManager {
 
     _initLightPool(count) {
         this.lights = [];
+        this.dynamicLightsEnabled = true;
         for (let i = 0; i < count; i++) {
             const light = new THREE.PointLight(0xffb454, 0, 20, 1.8);
             light.visible = false;
@@ -417,6 +418,17 @@ export class VFXManager {
             });
         }
         this._lightCursor = 0;
+    }
+
+    setDynamicLightsEnabled(enabled) {
+        this.dynamicLightsEnabled = Boolean(enabled);
+        if (!this.dynamicLightsEnabled) {
+            for (const slot of this.lights) {
+                slot.active = false;
+                slot.light.visible = false;
+                slot.light.intensity = 0;
+            }
+        }
     }
 
     _initExplosionPool(count) {
@@ -561,6 +573,7 @@ export class VFXManager {
     }
 
     _spawnFlashLight(pos, colorHex, intensity, distance, life) {
+        if (!this.dynamicLightsEnabled) return;
         const slot = this.lights[this._lightCursor];
         this._lightCursor = (this._lightCursor + 1) % this.lights.length;
         slot.active = true;

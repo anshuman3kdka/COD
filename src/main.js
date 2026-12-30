@@ -1,3 +1,13 @@
+import '@fontsource/barlow-condensed/latin-500.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
+import '@fontsource/barlow-condensed/latin-800.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/jetbrains-mono/latin-700.css';
+import '@fontsource/rajdhani/latin-500.css';
+import '@fontsource/rajdhani/latin-600.css';
+import '@fontsource/rajdhani/latin-700.css';
+
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -13,6 +23,26 @@ import { VFXManager } from './vfx.js';
 import { WeaponSystem } from './weapons.js';
 import { EnemyManager } from './enemies.js';
 import { HUDController } from './hud.js';
+import { platform } from './platform.js';
+import {
+  metaStore,
+  UPGRADE_DEFS,
+  CAMO_DEFS,
+  MAP_DEFS,
+  computeRankInfo,
+  getUpgradeCost,
+} from './meta.js';
+import {
+  PERK_DEFS,
+  createPerkState,
+  addPerk,
+  rollPerkChoices,
+  computePerkMods,
+} from './perks.js';
+import { FieldDropManager } from './drops.js';
+import { TouchController } from './touch.js';
+import { gamertagDeck, sampleBotPing } from './gamertags.js';
+import { AdaptiveDDA, DIFFICULTY_TIERS } from './dda.js';
 
 const runtimeErrors = [];
 window.addEventListener('error', (e) => {
@@ -21,6 +51,8 @@ window.addEventListener('error', (e) => {
 window.addEventListener('unhandledrejection', (e) => {
   runtimeErrors.push(`UnhandledPromiseRejection: ${e.reason?.message || e.reason}`);
 });
+
+platform.loadingStart();
 
 const container = document.getElementById('canvas-container');
 
@@ -52,7 +84,7 @@ scene.add(camera);
 
 let composer = null;
 let bloomPass = null;
-let quality = 'high';
+let quality = metaStore.data.settings.quality || 'high';
 
 function initPostProcessing() {
   try {
@@ -61,9 +93,9 @@ function initPostProcessing() {
     composer.addPass(renderPass);
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.24, // subtle glow on tracers, muzzle flashes, reticles, explosions
+      0.24,
       0.32,
-      0.92  // high threshold prevents washing out sunlit desert map
+      0.92
     );
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
@@ -74,20 +106,6 @@ function initPostProcessing() {
   }
 }
 initPostProcessing();
-
-function applyQuality(mode) {
-  quality = mode === 'medium' ? 'medium' : 'high';
-  if (quality === 'high') {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-  } else {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-    renderer.shadowMap.enabled = true;
-  }
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  if (composer) composer.setSize(window.innerWidth, window.innerHeight);
-  if (bloomPass) bloomPass.setSize(window.innerWidth, window.innerHeight);
-}
 
 // -----------------------------------------------------------------------------
 // Core Game Modules
@@ -102,9 +120,64 @@ const vfxManager = new VFXManager(scene);
 if (typeof vfxManager.setMapData === 'function') {
   vfxManager.setMapData(mapData);
 }
+const drops = new FieldDropManager(scene);
 const player = new PlayerController(camera, mapData, soundEngine);
 const weapons = new WeaponSystem(camera, scene, textureLib, soundEngine, vfxManager, mapData);
 const enemies = new EnemyManager(scene, mapData, textureLib, soundEngine, vfxManager);
+
+// Apply initial saved settings & camo
+let isMuted = Boolean(metaStore.data.settings.muted);
+let adForcedMute = false;
+function syncAudioMute() {
+  soundEngine.setMuted?.(isMuted || adForcedMute);
+}
+
+player.setSensitivity(metaStore.data.settings.sensitivity ?? 1.0);
+soundEngine.setMasterVolume(metaStore.data.settings.volume ?? 0.8);
+syncAudioMute();
+weapons.applyCamo(metaStore.getActiveCamo());
+
+function applyQuality(mode, save = true) {
+  quality = ['high', 'medium', 'low'].includes(mode) ? mode : 'high';
+  const dpr = window.devicePixelRatio || 1;
+  const sun = mapData.sunLight;
+  const staticLights = mapData.staticPointLights || [];
+
+  if (quality === 'high') {
+    renderer.setPixelRatio(Math.min(dpr, 2));
+    renderer.shadowMap.enabled = true;
+    if (sun) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    staticLights.forEach((l) => { l.visible = true; });
+    vfxManager.setDynamicLightsEnabled?.(true);
+  } else if (quality === 'medium') {
+    renderer.setPixelRatio(Math.min(dpr, 1.25));
+    renderer.shadowMap.enabled = true;
+    if (sun) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    staticLights.forEach((l, i) => { l.visible = i < 2; });
+    vfxManager.setDynamicLightsEnabled?.(true);
+  } else {
+    // Low preset tailored for 4GB Chromebooks & mobile GPUs
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
+    if (sun) sun.castShadow = false;
+    staticLights.forEach((l) => { l.visible = false; });
+    vfxManager.setDynamicLightsEnabled?.(false);
+  }
+
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+  if (bloomPass) bloomPass.setSize(window.innerWidth, window.innerHeight);
+  if (save) metaStore.updateSettings({ quality });
+}
+applyQuality(quality, false);
 
 // Hide weapon viewmodel during menu orbit
 function setViewmodelVisible(visible) {
@@ -117,56 +190,426 @@ setViewmodelVisible(false);
 // -----------------------------------------------------------------------------
 // Game State
 // -----------------------------------------------------------------------------
-let gameState = 'MENU'; // 'MENU' | 'PLAYING' | 'PAUSED' | 'DEAD'
+const TDM_SCORE_LIMIT = 35;
+const TDM_DURATION_SEC = 240;
+
+let gameMode = metaStore.data.settings.gameMode === 'survival' ? 'survival' : 'tdm';
+let difficulty = DIFFICULTY_TIERS[metaStore.data.settings.difficulty]
+  ? metaStore.data.settings.difficulty
+  : 'standard';
+const dda = new AdaptiveDDA(difficulty, metaStore.getDdaBias(difficulty));
+enemies.setDDA(dda);
+
+let gameState = 'MENU'; // 'MENU' | 'LOBBY' | 'PLAYING' | 'RESPAWNING' | 'PAUSED' | 'PERK_DRAFT' | 'DEAD' | 'MATCH_END'
 let selectedLoadout = 'm4a1';
 let pointerLockedOnce = false;
 let matchElapsed = 0;
 let menuOrbitAngle = 0.6;
+let perks = createPerkState();
+let perkMods = computePerkMods(perks);
+let currentPerkChoices = [];
+let perkRerollUsed = false;
+let pendingNextWave = 2;
+
+// TDM-specific state
+let tdmRoster = [];
+let tdmAlphaScore = 0;
+let tdmBravoScore = 0;
+let tdmTimeLeft = TDM_DURATION_SEC;
+let playerDeaths = 0;
+let playerAssists = 0;
+let playerRespawnTimer = 0;
+let playerLastKiller = null;
+let streakBoostUsed = false;
+let scoreboardHeld = false;
+let lobbyTimers = [];
+let footstepSoundTimer = 0;
+let playerPingPhase = Math.random() * Math.PI * 2;
+let fragWarnActive = false;
+
+function formatClock(sec) {
+  const s = Math.max(0, Math.ceil(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function clearLobbyTimers() {
+  for (const id of lobbyTimers) clearTimeout(id);
+  lobbyTimers = [];
+}
+
+function buildTDMRoster() {
+  // Balanced realistic 4v4 lobby: Alpha = YOU + 3 allies; Bravo = 4 enemies
+  const alphaArchs = ['rusher', 'support', 'anchor'];
+  const bravoArchs = ['rusher', 'flanker', 'anchor', 'sniper'];
+  const tags = gamertagDeck.draw(alphaArchs.length + bravoArchs.length);
+  const roster = [];
+  let cursor = 0;
+  for (const arch of alphaArchs) {
+    roster.push(gamertagDeck.createBotIdentity('alpha', arch, tags[cursor++]));
+  }
+  for (const arch of bravoArchs) {
+    roster.push(gamertagDeck.createBotIdentity('bravo', arch, tags[cursor++]));
+  }
+  return roster;
+}
+
+function buildScoreboardRows() {
+  const botRows = enemies.getRosterStats().map((b) => ({
+    name: b.gamertag,
+    team: b.team,
+    rank: b.rank,
+    kills: b.kills,
+    deaths: b.deaths,
+    assists: b.assists,
+    score: b.score,
+    ping: sampleBotPing(b, matchElapsed),
+    alive: b.alive,
+    isYou: false,
+  }));
+  const playerRank = computeRankInfo(metaStore.data.xp).rank;
+  const playerPing = Math.max(11, Math.round(18 + Math.sin(matchElapsed * 0.9 + playerPingPhase) * 4));
+  const youRow = {
+    name: 'YOU',
+    team: 'alpha',
+    rank: playerRank,
+    kills: stats.kills,
+    deaths: playerDeaths,
+    assists: playerAssists,
+    score: stats.score,
+    ping: playerPing,
+    alive: gameState !== 'RESPAWNING',
+    isYou: true,
+  };
+  return {
+    alphaRows: [youRow, ...botRows.filter((r) => r.team === 'alpha')],
+    bravoRows: botRows.filter((r) => r.team === 'bravo'),
+  };
+}
 
 const stats = {
   health: GAME_CONFIG.maxHealth,
+  maxHealth: GAME_CONFIG.maxHealth,
   timeSinceDamage: 99,
+  invulnTimer: 0,
   score: 0,
   kills: 0,
   headshots: 0,
+  fragKills: 0,
   shotsFired: 0,
   shotsHit: 0,
   streak: 0,
+  streakCycle: 0, // loops every 7 kills so streaks can be earned repeatedly
   bestStreak: 0,
   wave: 1,
   intermissionTimer: 0,
   multikillCount: 0,
   multikillTimer: 0,
+  doublePtsTimer: 0,
+  instaKillTimer: 0,
+  reviveUsed: false,
+  lastRunCredits: 0,
+  lastRunXp: 0,
+  creditsDoubled: false,
+  isNewRecord: false,
+  lastRank: 1,
 };
 
 const killstreaks = {
-  uav: { ready: false, earnedThisStreak: false, activeTime: 0 },
-  overcharge: { ready: false, earnedThisStreak: false, activeTime: 0 },
-  airstrike: { ready: false, earnedThisStreak: false, activeTime: 0 },
+  uav: { ready: false, earnedThisCycle: false, activeTime: 0 },
+  overcharge: { ready: false, earnedThisCycle: false, activeTime: 0 },
+  airstrike: { ready: false, earnedThisCycle: false, activeTime: 0 },
 };
 
-// Reusable scratch vectors
 const tmpDir = new THREE.Vector3();
 const tmpOrigin = new THREE.Vector3();
 const tmpLookTarget = new THREE.Vector3(0, 2.8, 0);
+const tmpBlastOrigin = new THREE.Vector3();
+const tmpProj = new THREE.Vector3();
+let adsToggled = false;
+let rmbHeld = false;
+let needsPauseRender = false;
+let lockAcquireTime = 0;
+let damageNumbersEnabled = metaStore.data.settings.damageNumbers !== false;
+let touchMode = metaStore.data.settings.touchMode || 'auto';
+
+function applyAtmosphere(envId) {
+  const res = mapData.setAtmosphere?.(envId);
+  if (res) {
+    renderer.toneMappingExposure = res.exposure ?? 1.05;
+    hud.setCompassZone(res.name);
+  }
+}
+
+const touchControls = new TouchController({
+  onMove: (fwd, right, sprint) => {
+    player.setTouchMove(fwd, right, sprint);
+  },
+  onLook: (dx, dy) => {
+    if (gameState !== 'PLAYING') return;
+    const wState = weapons.getState();
+    player.onMouseMove(dx, dy, wState.isAds);
+    weapons.addMouseSway(dx, dy);
+  },
+  onFire: (down) => {
+    if (gameState !== 'PLAYING') return;
+    soundEngine.resume();
+    weapons.setFiring(down);
+  },
+  onAdsToggle: () => {
+    if (gameState !== 'PLAYING') return;
+    adsToggled = !adsToggled;
+    weapons.setAds(adsToggled);
+    touchControls.setAdsActive(adsToggled);
+  },
+  onReload: () => {
+    if (gameState !== 'PLAYING') return;
+    adsToggled = false;
+    weapons.setAds(false);
+    touchControls.setAdsActive(false);
+    weapons.startReload();
+  },
+  onJump: () => {
+    if (gameState !== 'PLAYING') return;
+    player.triggerTouchJump();
+  },
+  onSlide: () => {
+    if (gameState !== 'PLAYING') return;
+    player.triggerTouchSlide();
+  },
+  onSwap: () => {
+    if (gameState !== 'PLAYING') return;
+    adsToggled = false;
+    weapons.setAds(false);
+    touchControls.setAdsActive(false);
+    weapons.cycleWeapon(1);
+  },
+  onFrag: () => {
+    if (gameState !== 'PLAYING') return;
+    camera.getWorldDirection(tmpDir);
+    tmpOrigin.copy(player.eyePosition).addScaledVector(tmpDir, 0.5);
+    weapons.throwGrenade(tmpOrigin, tmpDir);
+  },
+  onPause: () => {
+    if (gameState === 'PLAYING') pauseMatch();
+  },
+});
+touchControls.setMode(touchMode);
+
+function syncWeaponModifiers() {
+  const metaBonus = metaStore.getBonusStats();
+  weapons.setModifiers({
+    reloadMult: perkMods.reloadMult,
+    damageMult: perkMods.damageMult,
+    pierceCount: perkMods.pierceCount,
+    adsSpeedMult: perkMods.adsSpeedMult,
+    fragRadiusMult: perkMods.fragRadiusMult,
+    fragDamageMult: perkMods.fragDamageMult,
+    reserveMult: metaBonus.reserveMult,
+    extraMaxFrags: metaBonus.extraFrags + perkMods.extraMaxFrags,
+    instaKill: stats.instaKillTimer > 0,
+  });
+}
+
+// Kinetic Slide perk hook
+player.onSlide = () => {
+  if (gameState === 'PLAYING' && perkMods.kineticSlide) {
+    weapons.restoreMagFraction(0.35);
+    hud.showScorePopup('KINETIC RELOAD', false);
+  }
+};
+
+// -----------------------------------------------------------------------------
+// Meta UI Helpers
+// -----------------------------------------------------------------------------
+function refreshMetaUI() {
+  const d = metaStore.data;
+  const rankInfo = computeRankInfo(d.xp);
+  const hasClaimable = d.daily.items.some((c) => !c.claimed && c.progress >= c.target);
+  hud.renderMetaSummary({
+    rankInfo,
+    credits: d.credits,
+    bestWave: d.bestWave,
+    bestScore: d.bestScore,
+    hasClaimable,
+  });
+  hud.renderMapSelector({
+    mapDefs: MAP_DEFS,
+    unlockedMaps: d.unlockedMaps,
+    selectedMap: d.selectedMap,
+    bestWave: d.bestWave,
+    credits: d.credits,
+    onSelectMap: (mapId) => {
+      const res = metaStore.selectOrBuyMap(mapId);
+      if (res.ok) {
+        soundEngine.resume();
+        soundEngine.playPerkSelect?.();
+        applyAtmosphere(mapId);
+        refreshMetaUI();
+      }
+    },
+  });
+  hud.renderArmory({
+    upgrades: d.upgrades,
+    upgradeDefs: UPGRADE_DEFS,
+    camos: CAMO_DEFS,
+    unlockedCamos: d.unlockedCamos,
+    selectedCamo: d.selectedCamo,
+    credits: d.credits,
+    getCost: getUpgradeCost,
+    onBuyUpgrade: (id) => {
+      if (metaStore.buyUpgrade(id)) {
+        soundEngine.resume();
+        soundEngine.playPerkSelect?.();
+        refreshMetaUI();
+      }
+    },
+    onCamo: (id) => {
+      const res = metaStore.selectOrBuyCamo(id);
+      if (res.ok) {
+        soundEngine.resume();
+        soundEngine.playPerkSelect?.();
+        weapons.applyCamo(metaStore.getActiveCamo());
+        refreshMetaUI();
+      }
+    },
+  });
+  hud.renderContracts(d.daily.items, (contractId) => {
+    const reward = metaStore.claimContract(contractId);
+    if (reward > 0) {
+      soundEngine.resume();
+      soundEngine.playPerkSelect?.();
+      refreshMetaUI();
+    }
+  });
+}
 
 // -----------------------------------------------------------------------------
 // HUD & UI Callbacks
 // -----------------------------------------------------------------------------
 const hud = new HUDController({
-  onDeploy: () => startMatch(selectedLoadout),
+  onDeploy: () => (gameMode === 'tdm' ? openTDMLobby() : startMatch(selectedLoadout)),
+  onLobbySkip: () => finishLobbyAndDeploy(),
+  onRespawnSkip: () => respawnPlayerNow(),
+  onStreakBoostAd: () => handleStreakBoostAd(),
   onResume: () => resumeMatch(),
-  onRestart: () => startMatch(selectedLoadout),
+  onRestart: () => (gameMode === 'tdm' ? startTDMCombat() : startMatch(selectedLoadout)),
+  onRedeploy: async () => {
+    await platform.requestMidgameAd({
+      onStart: () => { adForcedMute = true; syncAudioMute(); },
+      onEnd: () => { adForcedMute = false; syncAudioMute(); },
+    });
+    if (gameMode === 'tdm') openTDMLobby();
+    else startMatch(selectedLoadout);
+  },
+  onModeChange: (mode) => {
+    gameMode = mode === 'survival' ? 'survival' : 'tdm';
+    metaStore.updateSettings({ gameMode });
+  },
+  onDifficultyChange: (diff) => {
+    if (!DIFFICULTY_TIERS[diff]) return;
+    difficulty = diff;
+    dda.reset(difficulty, metaStore.getDdaBias(difficulty));
+    enemies.setDDA(dda);
+    metaStore.updateSettings({ difficulty });
+  },
   onMenu: () => returnToMenu(),
+  onReviveAd: () => handleReviveAd(),
+  onDoubleCreditsAd: () => handleDoubleCreditsAd(),
+  onPerkReroll: () => handlePerkRerollAd(),
+  onMetaOpen: () => refreshMetaUI(),
+  onToggleMute: () => toggleMute(),
+  onToggleFullscreen: () => toggleFullscreen(),
+  onSlotClick: (slot) => {
+    if (gameState !== 'PLAYING') return;
+    adsToggled = false;
+    weapons.setAds(rmbHeld);
+    weapons.switchSlot(slot);
+  },
+  onGrenadeClick: () => {
+    if (gameState !== 'PLAYING') return;
+    camera.getWorldDirection(tmpDir);
+    tmpOrigin.copy(player.eyePosition).addScaledVector(tmpDir, 0.5);
+    weapons.throwGrenade(tmpOrigin, tmpDir);
+  },
+  onKillstreakClick: (id) => triggerKillstreak(id),
   onLoadoutChange: (weaponId) => {
     if (WEAPONS[weaponId]) selectedLoadout = weaponId;
   },
-  onSensitivityChange: (val) => player.setSensitivity(val),
-  onVolumeChange: (val) => soundEngine.setMasterVolume(val),
-  onQualityChange: (q) => applyQuality(q),
+  onSensitivityChange: (val) => {
+    player.setSensitivity(val);
+    metaStore.updateSettings({ sensitivity: val });
+  },
+  onVolumeChange: (val) => {
+    soundEngine.setMasterVolume(val);
+    if (val > 0 && isMuted) {
+      isMuted = false;
+      metaStore.updateSettings({ volume: val, muted: false });
+      hud.setMutedState(false);
+      syncAudioMute();
+    } else {
+      metaStore.updateSettings({ volume: val });
+    }
+  },
+  onQualityChange: (q) => applyQuality(q, true),
+  onDamageNumbersChange: (enabled) => {
+    damageNumbersEnabled = Boolean(enabled);
+    metaStore.updateSettings({ damageNumbers: damageNumbersEnabled });
+  },
+  onTouchModeChange: (mode) => {
+    touchMode = mode;
+    metaStore.updateSettings({ touchMode: mode });
+    const active = touchControls.setMode(mode);
+    touchControls.setVisible(active && gameState === 'PLAYING');
+    hud.setAimLockHintVisible(gameState === 'PLAYING' && !active && document.pointerLockElement !== renderer.domElement);
+  },
 });
 
+hud.syncSettingsUI({
+  sensitivity: metaStore.data.settings.sensitivity ?? 1.0,
+  volume: metaStore.data.settings.volume ?? 0.8,
+  quality,
+  muted: isMuted,
+  damageNumbers: damageNumbersEnabled,
+  touchMode,
+  gameMode,
+  difficulty,
+});
+applyAtmosphere(metaStore.data.selectedMap || 'dustline');
+refreshMetaUI();
 hud.showMenu();
+
+// Platform SDK hooks & initialization
+platform.setHooks({
+  onMuteChange: (muted) => {
+    adForcedMute = Boolean(muted);
+    syncAudioMute();
+  },
+  onPauseRequest: (pause) => {
+    if (pause && gameState === 'PLAYING') pauseMatch();
+  },
+});
+platform.init().finally(() => {
+  platform.loadingStop();
+});
+
+function toggleMute() {
+  isMuted = !isMuted;
+  metaStore.updateSettings({ muted: isMuted });
+  hud.setMutedState(isMuted);
+  syncAudioMute();
+}
+
+function toggleFullscreen() {
+  try {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  } catch {}
+}
 
 function requestLock() {
   try {
@@ -175,9 +618,7 @@ function requestLock() {
       const p = el.requestPointerLock();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
-  } catch {
-    // Ignore in environments without pointer lock support
-  }
+  } catch {}
 }
 
 function exitLock() {
@@ -185,58 +626,399 @@ function exitLock() {
     if (document.pointerLockElement && document.exitPointerLock) {
       document.exitPointerLock();
     }
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function resetKillstreaks() {
   for (const id of Object.keys(killstreaks)) {
     killstreaks[id].ready = false;
-    killstreaks[id].earnedThisStreak = false;
+    killstreaks[id].earnedThisCycle = false;
     killstreaks[id].activeTime = 0;
   }
 }
 
-const tmpBlastOrigin = new THREE.Vector3();
-let adsToggled = false;
-let rmbHeld = false;
-let needsPauseRender = false;
-let lockAcquireTime = 0;
-
 function clearAllInputs() {
-  if (typeof player.clearInputs === 'function') {
-    player.clearInputs();
-  }
+  player.clearInputs?.();
   weapons.setFiring(false);
   weapons.setAds(false);
   adsToggled = false;
   rmbHeld = false;
 }
 
-function startMatch(loadoutWeaponId = selectedLoadout) {
+function openTDMLobby() {
+  clearLobbyTimers();
+  soundEngine.resume();
+  tdmRoster = buildTDMRoster();
+  const alphaList = tdmRoster.filter((b) => b.team === 'alpha');
+  const bravoList = tdmRoster.filter((b) => b.team === 'bravo');
+  const mapDef = MAP_DEFS.find((m) => m.id === metaStore.data.selectedMap) || MAP_DEFS[0];
+  const playerRank = computeRankInfo(metaStore.data.xp).rank;
+
+  gameState = 'LOBBY';
+  const slotEls = hud.showLobby({
+    mapName: mapDef.name,
+    diffLabel: 'QUICK PLAY',
+    alphaList,
+    bravoList,
+    playerRank,
+  });
+
+  // Fill slots organically at staggered 180-320ms intervals, then deploy (~2.3s total)
+  const queue = [];
+  for (let i = 0; i < Math.max(slotEls.alphaEls.length, slotEls.bravoEls.length); i++) {
+    if (slotEls.alphaEls[i]) queue.push(slotEls.alphaEls[i]);
+    if (slotEls.bravoEls[i]) queue.push(slotEls.bravoEls[i]);
+  }
+  let t = 220;
+  for (const s of queue) {
+    lobbyTimers.push(
+      setTimeout(() => {
+        if (gameState !== 'LOBBY') return;
+        hud.fillLobbySlot(s);
+        soundEngine.playPickup?.('ammo');
+      }, t)
+    );
+    t += 200 + Math.floor(Math.random() * 140);
+  }
+  lobbyTimers.push(
+    setTimeout(() => {
+      if (gameState !== 'LOBBY') return;
+      hud.setLobbyReady();
+    }, t + 100)
+  );
+  lobbyTimers.push(
+    setTimeout(() => {
+      if (gameState !== 'LOBBY') return;
+      startTDMCombat();
+    }, t + 550)
+  );
+}
+
+function finishLobbyAndDeploy() {
+  if (gameState !== 'LOBBY') return;
+  clearLobbyTimers();
+  startTDMCombat();
+}
+
+function startTDMCombat() {
+  clearLobbyTimers();
   soundEngine.resume();
   soundEngine.stopTransient?.();
   soundEngine.setPaused?.(false);
-  selectedLoadout = WEAPONS[loadoutWeaponId] ? loadoutWeaponId : 'm4a1';
 
-  stats.health = GAME_CONFIG.maxHealth;
+  if (tdmRoster.length !== 7) tdmRoster = buildTDMRoster();
+  dda.reset('standard', metaStore.getDdaBias('tdm_sbmm'), true);
+  enemies.setDDA(dda);
+
+  const metaBonus = metaStore.getBonusStats();
+  perks = createPerkState();
+  perkMods = computePerkMods(perks);
+  currentPerkChoices = [];
+  perkRerollUsed = false;
+
+  stats.maxHealth = GAME_CONFIG.maxHealth + metaBonus.maxHealthBonus;
+  stats.health = stats.maxHealth;
   stats.timeSinceDamage = 99;
+  stats.invulnTimer = 1.5;
   stats.score = 0;
   stats.kills = 0;
   stats.headshots = 0;
+  stats.fragKills = 0;
   stats.shotsFired = 0;
   stats.shotsHit = 0;
   stats.streak = 0;
+  stats.streakCycle = 0;
   stats.bestStreak = 0;
   stats.wave = 1;
   stats.intermissionTimer = 0;
   stats.multikillCount = 0;
   stats.multikillTimer = 0;
+  stats.doublePtsTimer = 0;
+  stats.instaKillTimer = 0;
+  stats.reviveUsed = false;
+  stats.lastRunCredits = 0;
+  stats.lastRunXp = 0;
+  stats.creditsDoubled = false;
+  stats.isNewRecord = false;
+  tdmAlphaScore = 0;
+  tdmBravoScore = 0;
+  tdmTimeLeft = TDM_DURATION_SEC;
+  playerDeaths = 0;
+  playerAssists = 0;
+  playerRespawnTimer = 0;
+  playerLastKiller = null;
+  streakBoostUsed = false;
+  scoreboardHeld = false;
+  fragWarnActive = false;
   matchElapsed = 0;
   resetKillstreaks();
+  syncWeaponModifiers();
+  weapons.applyCamo(metaStore.getActiveCamo());
 
   vfxManager.clear();
+  drops.clear();
+  player.reset(mapData.playerSpawn);
+  weapons.reset(selectedLoadout);
+  clearAllInputs();
+  enemies.startTDM({
+    roster: tdmRoster,
+    dda,
+    onKillEvent: (ev) => handleTDMKillEvent(ev),
+    onBotFragWarn: (dist) => {
+      const warn = dist !== null && gameState === 'PLAYING';
+      if (warn !== fragWarnActive) {
+        fragWarnActive = warn;
+        hud.setFragWarning(warn);
+      }
+    },
+  });
+
+  camera.fov = GAME_CONFIG.baseFov;
+  camera.updateProjectionMatrix();
+  setViewmodelVisible(true);
+
+  hud.clearTransient();
+  hud.renderActivePerks(perks, PERK_DEFS);
+  hud.showPlaying();
+  hud.showCenterBanner(
+    'TEAM DEATHMATCH',
+    `FIRST TO ${TDM_SCORE_LIMIT} • 4:00 LIMIT`,
+    '#38bdf8',
+    2400
+  );
+  soundEngine.playWaveStart?.();
+
+  gameState = 'PLAYING';
+  pointerLockedOnce = false;
+  needsPauseRender = false;
+  lockAcquireTime = performance.now();
+  touchControls.setVisible(true);
+  platform.gameplayStart();
+  if (!touchControls.active) {
+    requestLock();
+    hud.setAimLockHintVisible(document.pointerLockElement !== renderer.domElement);
+  } else {
+    hud.setAimLockHintVisible(false);
+  }
+}
+
+function handleTDMKillEvent(ev) {
+  if (gameState !== 'PLAYING' && gameState !== 'RESPAWNING') return;
+  if (ev.killerTeam === 'alpha') tdmAlphaScore += 1;
+  else tdmBravoScore += 1;
+
+  if (ev.playerAssisted && ev.killerKey !== 'player') {
+    playerAssists += 1;
+    stats.score += 25;
+    hud.showScorePopup('+25 ASSIST', false);
+  }
+
+  hud.pushKillFeed(
+    ev.killerName,
+    ev.victimName,
+    ev.weaponLabel || 'MK4',
+    Boolean(ev.isHeadshot),
+    ev.killerTeam,
+    ev.victimTeam
+  );
+
+  if (tdmAlphaScore >= TDM_SCORE_LIMIT || tdmBravoScore >= TDM_SCORE_LIMIT) {
+    endTDMMatch();
+  }
+}
+
+function triggerTDMPlayerDeath(killerMeta) {
+  if (gameState !== 'PLAYING') return;
+  gameState = 'RESPAWNING';
+  stats.health = 0;
+  stats.streak = 0;
+  stats.streakCycle = 0;
+  playerDeaths += 1;
+  tdmBravoScore += 1;
+  playerRespawnTimer = 2.5;
+  playerLastKiller = killerMeta || { gamertag: 'HOSTILE', weaponLabel: 'MK4', health: 50 };
+  dda.recordPlayerDeath();
+
+  // Credit killer bot stats if known
+  if (killerMeta?.id) {
+    const kBot = enemies.getBotById(killerMeta.id);
+    if (kBot) {
+      kBot.kills += 1;
+      kBot.score += 100;
+    }
+  }
+
+  hud.pushKillFeed(
+    playerLastKiller.gamertag || 'HOSTILE',
+    'YOU',
+    playerLastKiller.weaponLabel || 'MK4',
+    false,
+    'bravo',
+    'alpha'
+  );
+  clearAllInputs();
+  touchControls.setVisible(false);
+  hud.setAimLockHintVisible(false);
+  hud.setFragWarning(false);
+  setViewmodelVisible(false);
+  soundEngine.stopTransient?.();
+  hud.showRespawn({
+    killerName: playerLastKiller.gamertag,
+    weaponLabel: playerLastKiller.weaponLabel,
+    killerHp: playerLastKiller.health,
+    timeLeft: playerRespawnTimer,
+    canBoost: !streakBoostUsed,
+  });
+
+  if (tdmBravoScore >= TDM_SCORE_LIMIT) {
+    endTDMMatch();
+  }
+}
+
+function respawnPlayerNow() {
+  if (gameState !== 'RESPAWNING') return;
+  const sp = enemies.getTeamSpawnPoint('alpha', player.position);
+  player.reset({ x: sp.x, y: sp.y || 0, z: sp.z, yaw: 0 });
+  weapons.refillAllAmmo();
+  stats.health = stats.maxHealth;
+  stats.timeSinceDamage = 99;
+  stats.invulnTimer = 1.5;
+  setViewmodelVisible(true);
+  hud.hideRespawn();
+  gameState = 'PLAYING';
+  lockAcquireTime = performance.now();
+  touchControls.setVisible(true);
+  if (!touchControls.active) {
+    requestLock();
+    hud.setAimLockHintVisible(document.pointerLockElement !== renderer.domElement);
+  }
+}
+
+async function handleStreakBoostAd() {
+  if (gameState !== 'RESPAWNING' || streakBoostUsed) return;
+  const rewarded = await platform.requestRewardedAd({
+    onStart: () => { adForcedMute = true; syncAudioMute(); },
+    onEnd: () => { adForcedMute = false; syncAudioMute(); },
+  });
+  if (!rewarded) return;
+  streakBoostUsed = true;
+  stats.streakCycle = Math.max(stats.streakCycle, SCORESTREAKS.uav.kills);
+  killstreaks.uav.ready = true;
+  killstreaks.uav.earnedThisCycle = true;
+  respawnPlayerNow();
+  hud.showCenterBanner('UAV READY', 'PRESS [4] OR [E]', '#38bdf8', 2200);
+}
+
+function endTDMMatch() {
+  if (gameState === 'MATCH_END') return;
+  gameState = 'MATCH_END';
+  clearAllInputs();
+  touchControls.setVisible(false);
+  hud.setAimLockHintVisible(false);
+  hud.setFragWarning(false);
+  hud.hideRespawn();
+  hud.setScoreboardVisible(false);
+  scoreboardHeld = false;
+  soundEngine.stopTransient?.();
+  platform.gameplayStop();
+  exitLock();
+
+  const outcome = tdmAlphaScore > tdmBravoScore ? 'VICTORY' : tdmAlphaScore < tdmBravoScore ? 'DEFEAT' : 'DRAW';
+  const won = outcome === 'VICTORY';
+  metaStore.setDdaBias('tdm_sbmm', dda.getNextSavedBias());
+  const metaRes = metaStore.recordRunEnd({
+    mode: 'tdm',
+    won,
+    kills: stats.kills,
+    deaths: playerDeaths,
+    headshots: stats.headshots,
+    score: stats.score,
+    bestStreak: stats.bestStreak,
+    fragKills: stats.fragKills,
+  });
+  stats.lastRunCredits = metaRes.earnedCredits;
+  stats.lastRunXp = metaRes.earnedXp;
+  stats.isNewRecord = metaRes.isNewBestScore;
+  stats.lastRank = metaRes.rankInfo.rank;
+
+  if (won) platform.happytime();
+
+  const { alphaRows, bravoRows } = buildScoreboardRows();
+  const allRows = [...alphaRows, ...bravoRows].sort((a, b) => (b.score - a.score) || (b.kills - a.kills));
+  const mvp = allRows[0] || { name: 'YOU', kills: stats.kills };
+  const mapDef = MAP_DEFS.find((m) => m.id === metaStore.data.selectedMap) || MAP_DEFS[0];
+  const accuracy = stats.shotsFired > 0 ? (stats.shotsHit / stats.shotsFired) * 100 : 0;
+
+  hud.showMatchEnd({
+    outcome,
+    mapName: mapDef.name,
+    diffLabel: 'QUICK PLAY',
+    alphaScore: tdmAlphaScore,
+    bravoScore: tdmBravoScore,
+    alphaRows,
+    bravoRows,
+    mvpName: mvp.name,
+    mvpKills: mvp.kills,
+    kills: stats.kills,
+    deaths: playerDeaths,
+    headshots: stats.headshots,
+    accuracy,
+    score: stats.score,
+    bestStreak: stats.bestStreak,
+    earnedCredits: stats.lastRunCredits,
+    earnedXp: stats.lastRunXp,
+    rank: stats.lastRank,
+    isNewRecord: stats.isNewRecord,
+    creditsDoubled: stats.creditsDoubled,
+  });
+}
+
+function startMatch(loadoutWeaponId = selectedLoadout) {
+  clearLobbyTimers();
+  soundEngine.resume();
+  soundEngine.stopTransient?.();
+  soundEngine.setPaused?.(false);
+  selectedLoadout = WEAPONS[loadoutWeaponId] ? loadoutWeaponId : 'm4a1';
+  dda.reset(difficulty, metaStore.getDdaBias(difficulty), false);
+  enemies.setDDA(dda);
+
+  const metaBonus = metaStore.getBonusStats();
+  perks = createPerkState();
+  perkMods = computePerkMods(perks);
+  currentPerkChoices = [];
+  perkRerollUsed = false;
+
+  stats.maxHealth = GAME_CONFIG.maxHealth + metaBonus.maxHealthBonus;
+  stats.health = stats.maxHealth;
+  stats.timeSinceDamage = 99;
+  stats.invulnTimer = 0;
+  stats.score = 0;
+  stats.kills = 0;
+  stats.headshots = 0;
+  stats.fragKills = 0;
+  stats.shotsFired = 0;
+  stats.shotsHit = 0;
+  stats.streak = 0;
+  stats.streakCycle = 0;
+  stats.bestStreak = 0;
+  stats.wave = 1;
+  stats.intermissionTimer = 0;
+  stats.multikillCount = 0;
+  stats.multikillTimer = 0;
+  stats.doublePtsTimer = 0;
+  stats.instaKillTimer = 0;
+  stats.reviveUsed = false;
+  stats.lastRunCredits = 0;
+  stats.lastRunXp = 0;
+  stats.creditsDoubled = false;
+  stats.isNewRecord = false;
+  matchElapsed = 0;
+  resetKillstreaks();
+  syncWeaponModifiers();
+  weapons.applyCamo(metaStore.getActiveCamo());
+
+  vfxManager.clear();
+  drops.clear();
   player.reset(mapData.playerSpawn);
   weapons.reset(selectedLoadout);
   clearAllInputs();
@@ -248,6 +1030,7 @@ function startMatch(loadoutWeaponId = selectedLoadout) {
   setViewmodelVisible(true);
 
   hud.clearTransient();
+  hud.renderActivePerks(perks, PERK_DEFS);
   hud.showPlaying();
   hud.showCenterBanner('WAVE 1', 'HOSTILES INBOUND', '#f5a623', 2400);
   soundEngine.playWaveStart?.();
@@ -256,14 +1039,24 @@ function startMatch(loadoutWeaponId = selectedLoadout) {
   pointerLockedOnce = false;
   needsPauseRender = false;
   lockAcquireTime = performance.now();
-  requestLock();
+  touchControls.setVisible(true);
+  platform.gameplayStart();
+  if (!touchControls.active) {
+    requestLock();
+    hud.setAimLockHintVisible(document.pointerLockElement !== renderer.domElement);
+  } else {
+    hud.setAimLockHintVisible(false);
+  }
 }
 
 function pauseMatch() {
   if (gameState !== 'PLAYING') return;
   gameState = 'PAUSED';
   clearAllInputs();
+  touchControls.setVisible(false);
+  hud.setAimLockHintVisible(false);
   soundEngine.setPaused?.(true);
+  platform.gameplayStop();
   hud.showPause();
   needsPauseRender = true;
   exitLock();
@@ -277,22 +1070,106 @@ function resumeMatch() {
   needsPauseRender = false;
   lockAcquireTime = performance.now();
   hud.showPlaying();
-  requestLock();
+  touchControls.setVisible(true);
+  platform.gameplayStart();
+  if (!touchControls.active) {
+    requestLock();
+    hud.setAimLockHintVisible(document.pointerLockElement !== renderer.domElement);
+  } else {
+    hud.setAimLockHintVisible(false);
+  }
 }
 
 function returnToMenu() {
+  clearLobbyTimers();
   gameState = 'MENU';
+  scoreboardHeld = false;
+  hud.setScoreboardVisible(false);
   clearAllInputs();
+  touchControls.setVisible(false);
+  hud.setAimLockHintVisible(false);
+  hud.setFragWarning(false);
   soundEngine.stopTransient?.();
   soundEngine.setPaused?.(false);
+  platform.gameplayStop();
   vfxManager.clear();
+  drops.clear();
   enemies.reset();
   weapons.reset(selectedLoadout);
   hud.clearTransient();
   setViewmodelVisible(false);
   needsPauseRender = false;
   exitLock();
+  refreshMetaUI();
   hud.showMenu();
+}
+
+function openPerkDraft(waveCleared) {
+  pendingNextWave = waveCleared + 1;
+  perkRerollUsed = false;
+  currentPerkChoices = rollPerkChoices(perks, 3);
+  if (currentPerkChoices.length === 0) {
+    startNextWaveNow();
+    return;
+  }
+  gameState = 'PERK_DRAFT';
+  clearAllInputs();
+  touchControls.setVisible(false);
+  hud.setAimLockHintVisible(false);
+  platform.gameplayStop();
+  exitLock();
+  hud.showPerkDraft(waveCleared, currentPerkChoices, (perkId) => selectPerk(perkId), true);
+}
+
+function selectPerk(perkId) {
+  if (gameState !== 'PERK_DRAFT') return;
+  addPerk(perks, perkId);
+  perkMods = computePerkMods(perks);
+  syncWeaponModifiers();
+  hud.renderActivePerks(perks, PERK_DEFS);
+  soundEngine.resume();
+  soundEngine.playPerkSelect?.();
+  hud.hidePerkDraft();
+  startNextWaveNow();
+}
+
+async function handlePerkRerollAd() {
+  if (gameState !== 'PERK_DRAFT' || perkRerollUsed) return;
+  const rewarded = await platform.requestRewardedAd({
+    onStart: () => { adForcedMute = true; syncAudioMute(); },
+    onEnd: () => { adForcedMute = false; syncAudioMute(); },
+  });
+  if (rewarded && gameState === 'PERK_DRAFT') {
+    perkRerollUsed = true;
+    currentPerkChoices = rollPerkChoices(perks, 3);
+    hud.showPerkDraft(stats.wave, currentPerkChoices, (perkId) => selectPerk(perkId), false);
+    soundEngine.playPerkSelect?.();
+  }
+}
+
+function startNextWaveNow() {
+  stats.wave = pendingNextWave;
+  stats.intermissionTimer = 0;
+  enemies.startWave(stats.wave);
+  soundEngine.playWaveStart?.();
+  const isBossWave = stats.wave % 5 === 0;
+  hud.showCenterBanner(
+    isBossWave ? `WAVE ${stats.wave} // BOSS` : `WAVE ${stats.wave}`,
+    isBossWave ? 'WARLORD INBOUND — ENGAGE WITH CAUTION' : 'HOSTILES DEPLOYING',
+    isBossWave ? '#ef4444' : '#f5a623',
+    2600
+  );
+  gameState = 'PLAYING';
+  lockAcquireTime = performance.now();
+  hud.showPlaying();
+  touchControls.setVisible(true);
+  platform.gameplayStart();
+  if (!touchControls.active) {
+    requestLock();
+    hud.setAimLockHintVisible(document.pointerLockElement !== renderer.domElement);
+  } else {
+    hud.setAimLockHintVisible(false);
+  }
 }
 
 function triggerPlayerDeath() {
@@ -300,8 +1177,28 @@ function triggerPlayerDeath() {
   gameState = 'DEAD';
   stats.health = 0;
   clearAllInputs();
+  touchControls.setVisible(false);
+  hud.setAimLockHintVisible(false);
   soundEngine.stopTransient?.();
+  platform.gameplayStop();
   exitLock();
+
+  const metaRes = metaStore.recordRunEnd({
+    kills: stats.kills,
+    headshots: stats.headshots,
+    wave: stats.wave,
+    score: stats.score,
+    bestStreak: stats.bestStreak,
+    fragKills: stats.fragKills,
+  });
+  stats.lastRunCredits = metaRes.earnedCredits;
+  stats.lastRunXp = metaRes.earnedXp;
+  stats.isNewRecord = metaRes.isNewBestScore || metaRes.isNewBestWave;
+  stats.lastRank = metaRes.rankInfo.rank;
+
+  if (stats.isNewRecord && stats.kills >= 3) {
+    platform.happytime();
+  }
 
   const accuracy = stats.shotsFired > 0 ? (stats.shotsHit / stats.shotsFired) * 100 : 0;
   hud.showDeath({
@@ -311,58 +1208,191 @@ function triggerPlayerDeath() {
     wave: stats.wave,
     score: stats.score,
     bestStreak: stats.bestStreak,
+    earnedCredits: stats.lastRunCredits,
+    earnedXp: stats.lastRunXp,
+    rank: stats.lastRank,
+    isNewRecord: stats.isNewRecord,
+    canRevive: !stats.reviveUsed,
+    creditsDoubled: stats.creditsDoubled,
   });
+}
+
+async function handleReviveAd() {
+  if (gameState !== 'DEAD' || stats.reviveUsed) return;
+  const rewarded = await platform.requestRewardedAd({
+    onStart: () => { adForcedMute = true; syncAudioMute(); },
+    onEnd: () => { adForcedMute = false; syncAudioMute(); },
+  });
+  if (!rewarded || gameState !== 'DEAD') return;
+
+  stats.reviveUsed = true;
+  stats.health = stats.maxHealth;
+  stats.timeSinceDamage = 99;
+  stats.invulnTimer = 3.2;
+  weapons.refillAllAmmo();
+
+  // Shockwave knocks back & damages nearby enemies on revive
+  const results = enemies.knockbackNear(player.position, 16, 14, 70);
+  for (const r of results) {
+    if (r.killed) {
+      registerKill({ enemyName: r.enemyName, scoreValue: r.scoreValue, isHeadshot: false, isBoss: r.isBoss, weaponLabel: 'REVIVE', pos: r.position });
+    }
+  }
+  player.addCameraShake(0.32);
+  soundEngine.resume();
+  soundEngine.playKillstreak?.('overcharge');
+
+  gameState = 'PLAYING';
+  lockAcquireTime = performance.now();
+  hud.showPlaying();
+  hud.showCenterBanner('SECOND CHANCE', '3s INVULNERABLE • SHOCKWAVE', '#34d399', 2400);
+  touchControls.setVisible(true);
+  platform.gameplayStart();
+  if (!touchControls.active) {
+    requestLock();
+    hud.setAimLockHintVisible(document.pointerLockElement !== renderer.domElement);
+  } else {
+    hud.setAimLockHintVisible(false);
+  }
+}
+
+async function handleDoubleCreditsAd() {
+  if ((gameState !== 'DEAD' && gameState !== 'MATCH_END') || stats.creditsDoubled || stats.lastRunCredits <= 0) return;
+  const rewarded = await platform.requestRewardedAd({
+    onStart: () => { adForcedMute = true; syncAudioMute(); },
+    onEnd: () => { adForcedMute = false; syncAudioMute(); },
+  });
+  if (!rewarded || (gameState !== 'DEAD' && gameState !== 'MATCH_END')) return;
+
+  metaStore.grantBonusCredits(stats.lastRunCredits);
+  stats.creditsDoubled = true;
+  stats.lastRunCredits *= 2;
+  const accuracy = stats.shotsFired > 0 ? (stats.shotsHit / stats.shotsFired) * 100 : 0;
+  if (gameState === 'MATCH_END') {
+    const { alphaRows, bravoRows } = buildScoreboardRows();
+    const allRows = [...alphaRows, ...bravoRows].sort((a, b) => (b.score - a.score) || (b.kills - a.kills));
+    const mvp = allRows[0] || { name: 'YOU', kills: stats.kills };
+    const mapDef = MAP_DEFS.find((m) => m.id === metaStore.data.selectedMap) || MAP_DEFS[0];
+    hud.showMatchEnd({
+      outcome: tdmAlphaScore > tdmBravoScore ? 'VICTORY' : tdmAlphaScore < tdmBravoScore ? 'DEFEAT' : 'DRAW',
+      mapName: mapDef.name,
+      diffLabel: 'QUICK PLAY',
+      alphaScore: tdmAlphaScore,
+      bravoScore: tdmBravoScore,
+      alphaRows,
+      bravoRows,
+      mvpName: mvp.name,
+      mvpKills: mvp.kills,
+      kills: stats.kills,
+      deaths: playerDeaths,
+      headshots: stats.headshots,
+      accuracy,
+      score: stats.score,
+      bestStreak: stats.bestStreak,
+      earnedCredits: stats.lastRunCredits,
+      earnedXp: stats.lastRunXp,
+      rank: stats.lastRank,
+      isNewRecord: stats.isNewRecord,
+      creditsDoubled: true,
+    });
+  } else {
+    hud.showDeath({
+      kills: stats.kills,
+      headshots: stats.headshots,
+      accuracy,
+      wave: stats.wave,
+      score: stats.score,
+      bestStreak: stats.bestStreak,
+      earnedCredits: stats.lastRunCredits,
+      earnedXp: stats.lastRunXp,
+      rank: stats.lastRank,
+      isNewRecord: stats.isNewRecord,
+      canRevive: !stats.reviveUsed,
+      creditsDoubled: true,
+    });
+  }
+  soundEngine.resume();
+  soundEngine.playPerkSelect?.();
 }
 
 // -----------------------------------------------------------------------------
 // Combat, Killstreaks & Damage Callbacks
 // -----------------------------------------------------------------------------
-function registerKill({ enemyName, scoreValue, isHeadshot, weaponLabel }) {
+function registerKill({ enemyName, scoreValue, isHeadshot, isBoss, weaponLabel, pos }) {
   stats.kills += 1;
   stats.streak += 1;
+  dda.recordPlayerKill();
+  const cycleGain = isHeadshot && perkMods.headshotStreakDouble ? 2 : 1;
+  stats.streakCycle += cycleGain;
   if (stats.streak > stats.bestStreak) stats.bestStreak = stats.streak;
+  if (weaponLabel === 'FRAG') stats.fragKills += 1;
+
+  // Siphon Rounds & Scavenger perks
+  if (perkMods.killHeal > 0) {
+    const heal = perkMods.killHeal + (isHeadshot ? perkMods.hsHealBonus : 0);
+    stats.health = Math.min(stats.maxHealth, stats.health + heal);
+  }
+  if (perkMods.killMagRestorePct > 0) {
+    weapons.restoreMagFraction(perkMods.killMagRestorePct);
+  }
+
+  // Chance to spawn field drop on enemy position
+  if (pos) {
+    drops.maybeSpawn(pos, Boolean(isBoss), perkMods.dropChanceBonus);
+  }
 
   // Multikill detection (4.0s window)
-  if (stats.multikillTimer > 0) {
-    stats.multikillCount += 1;
-  } else {
-    stats.multikillCount = 1;
-  }
+  if (stats.multikillTimer > 0) stats.multikillCount += 1;
+  else stats.multikillCount = 1;
   stats.multikillTimer = 4.0;
 
-  let totalAward = scoreValue || 100;
-  let popupLabel = 'ELIMINATION';
+  const scoreMult = stats.doublePtsTimer > 0 ? 2 : 1;
+  let totalAward = (scoreValue || 100) * scoreMult;
+  let popupLabel = isBoss ? 'BOSS ELIMINATED' : 'ELIMINATION';
   if (isHeadshot) {
     stats.headshots += 1;
-    totalAward += 50;
-    popupLabel = 'HEADSHOT';
+    totalAward += 50 * scoreMult;
+    popupLabel = isBoss ? 'BOSS HEADSHOT' : 'HEADSHOT';
   }
 
   stats.score += totalAward;
-  hud.showScorePopup(`+${totalAward} ${popupLabel}`, isHeadshot);
-  hud.pushKillFeed('OPERATOR', enemyName || 'HOSTILE', weaponLabel || 'RIFLE', isHeadshot);
-
-  if (stats.multikillCount === 2) {
-    stats.score += 75;
-    hud.showCenterBanner('DOUBLE KILL', '+75 BONUS', '#f5a623', 1800);
-  } else if (stats.multikillCount === 3) {
-    stats.score += 150;
-    hud.showCenterBanner('TRIPLE KILL', '+150 BONUS', '#f97316', 2000);
-  } else if (stats.multikillCount >= 4) {
-    stats.score += 250;
-    hud.showCenterBanner('FURY KILL', '+250 BONUS', '#ef4444', 2200);
+  hud.showScorePopup(`+${totalAward} ${popupLabel}`, isHeadshot || isBoss);
+  // In TDM mode, kill feed & team score are emitted via EnemyManager's onKillEvent hook.
+  if (gameMode !== 'tdm') {
+    hud.pushKillFeed('OPERATOR', enemyName || 'HOSTILE', weaponLabel || 'RIFLE', isHeadshot);
   }
 
-  // Check Killstreak unlocks
+  if (isBoss) {
+    platform.happytime();
+    hud.showCenterBanner('WARLORD ELIMINATED', `+${totalAward} BONUS • DROP DEPLOYED`, '#f5a623', 2600);
+  } else if (stats.multikillCount === 2) {
+    stats.score += 75 * scoreMult;
+    hud.showCenterBanner('DOUBLE KILL', `+${75 * scoreMult} BONUS`, '#f5a623', 1800);
+  } else if (stats.multikillCount === 3) {
+    stats.score += 150 * scoreMult;
+    hud.showCenterBanner('TRIPLE KILL', `+${150 * scoreMult} BONUS`, '#f97316', 2000);
+  } else if (stats.multikillCount >= 4) {
+    stats.score += 250 * scoreMult;
+    hud.showCenterBanner('FURY KILL', `+${250 * scoreMult} BONUS`, '#ef4444', 2200);
+  }
+
+  // Check looping Killstreak cycle (UAV 3 -> STIM 5 -> AIRSTRIKE 7 -> wrap!)
   for (const id of ['uav', 'overcharge', 'airstrike']) {
     const def = SCORESTREAKS[id];
     const ks = killstreaks[id];
     if (!def || !ks) continue;
-    if (!ks.earnedThisStreak && stats.streak >= def.kills) {
-      ks.earnedThisStreak = true;
+    if (!ks.earnedThisCycle && stats.streakCycle >= def.kills) {
+      ks.earnedThisCycle = true;
       ks.ready = true;
       soundEngine.playKillstreak?.('ready');
       hud.showCenterBanner(`${def.name} READY`, `PRESS [${def.key}] OR [E]`, '#38bdf8', 2400);
+    }
+  }
+  if (stats.streakCycle >= SCORESTREAKS.airstrike.kills) {
+    // Wrap cycle cleanly so player can keep earning fresh streaks all match!
+    stats.streakCycle = 0;
+    for (const id of ['uav', 'overcharge', 'airstrike']) {
+      killstreaks[id].earnedThisCycle = false;
     }
   }
 }
@@ -372,18 +1402,41 @@ function handleWeaponHit(hit) {
   stats.shotsHit += 1;
 
   const weaponDef = WEAPONS[hit.weaponId];
-  const weaponLabel = weaponDef ? weaponDef.name.split(' ')[0] : 'RIFLE';
-  const result = enemies.damageEnemy(hit.enemyId, hit.damage, hit.hitbox, hit.point, hit.weaponId);
+  const weaponLabel = weaponDef ? (weaponDef.shortName || weaponDef.name.split(' ')[0]) : 'RIFLE';
+  const result = enemies.damageEnemy(hit.enemyId, hit.damage, hit.hitbox, hit.point, hit.weaponId, {
+    team: 'alpha',
+    key: 'player',
+    name: 'YOU',
+    weaponLabel,
+    pos: player.position,
+  });
 
   if (result) {
     hud.triggerHitmarker(result.killed, result.isHeadshot);
     soundEngine.playHitmarker?.(result.killed, result.isHeadshot);
+
+    // Floating damage number (pooled DOM projection)
+    if (damageNumbersEnabled && hit.point) {
+      tmpProj.copy(hit.point).project(camera);
+      if (tmpProj.z < 1 && tmpProj.z > -1) {
+        const sx = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+        hud.spawnDamageNumber(hit.damage, sx, sy, {
+          isHeadshot: result.isHeadshot,
+          isKill: result.killed,
+          isOvercharge: stats.instaKillTimer > 0,
+        });
+      }
+    }
+
     if (result.killed) {
       registerKill({
         enemyName: result.enemyName,
         scoreValue: result.scoreValue,
         isHeadshot: result.isHeadshot,
+        isBoss: result.isBoss,
         weaponLabel,
+        pos: result.position,
       });
     }
   } else {
@@ -397,8 +1450,14 @@ function handleExplosiveDamage(posVec3, radius, maxDamage, sourceLabel) {
   const distToPlayer = player.position.distanceTo(posVec3);
   player.addCameraShake(Math.max(0.08, 0.45 - distToPlayer * 0.014));
 
-  // Enemy splash damage
-  const results = enemies.damageInRadius(posVec3, radius, maxDamage, sourceLabel);
+  const results = enemies.damageInRadius(
+    posVec3,
+    radius,
+    maxDamage,
+    sourceLabel,
+    gameMode === 'tdm' ? 'alpha' : null,
+    { team: 'alpha', key: 'player', name: 'YOU', weaponLabel: sourceLabel, pos: player.position }
+  );
   if (results && results.length > 0) {
     let anyKilled = false;
     for (const r of results) {
@@ -408,7 +1467,9 @@ function handleExplosiveDamage(posVec3, radius, maxDamage, sourceLabel) {
           enemyName: r.enemyName,
           scoreValue: r.scoreValue,
           isHeadshot: false,
+          isBoss: r.isBoss,
           weaponLabel: sourceLabel,
+          pos: r.position,
         });
       }
     }
@@ -416,26 +1477,20 @@ function handleExplosiveDamage(posVec3, radius, maxDamage, sourceLabel) {
     soundEngine.playHitmarker?.(anyKilled, false);
   }
 
-  // Player explosive self-damage (respects cover via LOS check)
   if (gameState === 'PLAYING' && distToPlayer < radius) {
     const falloff = Math.max(0, 1 - distToPlayer / radius);
-    const maxSelf = 65;
+    const maxSelf = 55;
     tmpBlastOrigin.set(posVec3.x, posVec3.y + 0.35, posVec3.z);
     const clearLOS = hasLineOfSight(tmpBlastOrigin, player.eyePosition, mapData.raycastMeshes);
     let selfDmg = 0;
-    if (clearLOS) {
-      selfDmg = Math.round(maxSelf * Math.pow(falloff, 1.15));
-    } else if (distToPlayer < radius * 0.45) {
-      selfDmg = Math.round(maxSelf * falloff * 0.2);
-    }
-    if (selfDmg > 0) {
-      handlePlayerDamaged(selfDmg, tmpBlastOrigin);
-    }
+    if (clearLOS) selfDmg = Math.round(maxSelf * Math.pow(falloff, 1.15));
+    else if (distToPlayer < radius * 0.45) selfDmg = Math.round(maxSelf * falloff * 0.2);
+    if (selfDmg > 0) handlePlayerDamaged(selfDmg, tmpBlastOrigin);
   }
 }
 
-function handlePlayerDamaged(damage, attackerEyePos) {
-  if (gameState !== 'PLAYING' || damage <= 0) return;
+function handlePlayerDamaged(damage, attackerEyePos, killerMeta = null) {
+  if (gameState !== 'PLAYING' || damage <= 0 || stats.invulnTimer > 0) return;
   stats.health = Math.max(0, stats.health - damage);
   stats.timeSinceDamage = 0;
 
@@ -445,7 +1500,12 @@ function handlePlayerDamaged(damage, attackerEyePos) {
   hud.triggerDamageIndicator(attackerEyePos, player.position, player.yaw);
 
   if (stats.health <= 0) {
-    triggerPlayerDeath();
+    if (gameMode === 'tdm') {
+      triggerTDMPlayerDeath(killerMeta);
+    } else {
+      dda.recordPlayerDeath();
+      triggerPlayerDeath();
+    }
   }
 }
 
@@ -463,7 +1523,7 @@ function triggerKillstreak(id) {
     hud.showCenterBanner('UAV ONLINE', 'HOSTILES REVEALED ON RADAR', '#38bdf8', 2400);
   } else if (id === 'overcharge') {
     ks.activeTime = def.duration || 15;
-    stats.health = GAME_CONFIG.maxHealth;
+    stats.health = stats.maxHealth;
     stats.timeSinceDamage = 99;
     weapons.refillAllAmmo();
     soundEngine.playKillstreak?.('overcharge');
@@ -474,7 +1534,7 @@ function triggerKillstreak(id) {
     soundEngine.playKillstreak?.('airstrike');
     hud.showCenterBanner('AIRSTRIKE INBOUND', 'DANGER CLOSE — STAND CLEAR', '#f5a623', 2800);
     vfxManager.spawnAirstrike(target, soundEngine, (bombPos, radius) => {
-      handleExplosiveDamage(bombPos, radius || 11, 210, 'AIRSTRIKE');
+      handleExplosiveDamage(bombPos, radius || 11, 220, 'AIRSTRIKE');
     });
   }
   return true;
@@ -482,9 +1542,7 @@ function triggerKillstreak(id) {
 
 function triggerHighestReadyKillstreak() {
   for (const id of ['airstrike', 'overcharge', 'uav']) {
-    if (killstreaks[id].ready) {
-      return triggerKillstreak(id);
-    }
+    if (killstreaks[id].ready) return triggerKillstreak(id);
   }
   return false;
 }
@@ -497,25 +1555,30 @@ document.addEventListener('pointerlockchange', () => {
   if (locked) {
     pointerLockedOnce = true;
     lockAcquireTime = performance.now();
+    hud.setAimLockHintVisible(false);
     soundEngine.resume();
-  } else if (pointerLockedOnce && gameState === 'PLAYING') {
+  } else if (pointerLockedOnce && gameState === 'PLAYING' && !touchControls.active) {
     pauseMatch();
+  } else if (gameState === 'PLAYING' && !touchControls.active) {
+    hud.setAimLockHintVisible(true);
+  }
+});
+
+document.addEventListener('pointerlockerror', () => {
+  if (gameState === 'PLAYING' && !touchControls.active) {
+    hud.setAimLockHintVisible(true);
   }
 });
 
 window.addEventListener('blur', () => {
   clearAllInputs();
-  if (gameState === 'PLAYING') {
-    pauseMatch();
-  }
+  if (gameState === 'PLAYING') pauseMatch();
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     clearAllInputs();
-    if (gameState === 'PLAYING') {
-      pauseMatch();
-    }
+    if (gameState === 'PLAYING') pauseMatch();
   }
 });
 
@@ -530,7 +1593,8 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mousedown', (e) => {
-  if (gameState !== 'PLAYING') return;
+  if (gameState !== 'PLAYING' || touchControls.active) return;
+  if (e.target.closest?.('button')) return;
   soundEngine.resume();
   if (document.pointerLockElement !== renderer.domElement) {
     requestLock();
@@ -545,9 +1609,8 @@ window.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) {
-    weapons.setFiring(false);
-  } else if (e.button === 2) {
+  if (e.button === 0) weapons.setFiring(false);
+  else if (e.button === 2) {
     rmbHeld = false;
     weapons.setAds(adsToggled);
   }
@@ -559,31 +1622,62 @@ window.addEventListener('contextmenu', (e) => {
 
 window.addEventListener('wheel', (e) => {
   if (gameState !== 'PLAYING') return;
+  e.preventDefault();
   if (e.deltaY === 0) return;
   adsToggled = false;
   weapons.setAds(rmbHeld);
   weapons.cycleWeapon(e.deltaY > 0 ? 1 : -1);
-}, { passive: true });
+}, { passive: false });
 
 window.addEventListener('keydown', (e) => {
+  const tag = document.activeElement?.tagName;
+  const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+  // Always prevent Space/Arrows/Tab from scrolling or leaving the game iframe
+  if (!inInput && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) {
+    e.preventDefault();
+  }
+
+  if (e.code === 'Tab' && gameMode === 'tdm' && (gameState === 'PLAYING' || gameState === 'RESPAWNING')) {
+    if (!scoreboardHeld) {
+      scoreboardHeld = true;
+      hud.setScoreboardVisible(true);
+    }
+    return;
+  }
+
+  if (gameState === 'LOBBY' && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+    finishLobbyAndDeploy();
+    return;
+  }
+
+  if (gameState === 'RESPAWNING' && e.code === 'Space' && !e.repeat) {
+    respawnPlayerNow();
+    return;
+  }
+
+  if (e.code === 'KeyM' && !e.repeat && !inInput) {
+    toggleMute();
+    return;
+  }
+
+  if (gameState === 'PERK_DRAFT' && !e.repeat) {
+    if (e.code === 'Digit1' && currentPerkChoices[0]) selectPerk(currentPerkChoices[0].id);
+    else if (e.code === 'Digit2' && currentPerkChoices[1]) selectPerk(currentPerkChoices[1].id);
+    else if (e.code === 'Digit3' && currentPerkChoices[2]) selectPerk(currentPerkChoices[2].id);
+    return;
+  }
+
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (e.repeat) return;
-    if (gameState === 'PLAYING') {
-      pauseMatch();
-    } else if (gameState === 'PAUSED') {
-      resumeMatch();
-    }
+    if (gameState === 'PLAYING') pauseMatch();
+    else if (gameState === 'PAUSED') resumeMatch();
     return;
   }
 
   if (gameState !== 'PLAYING') return;
 
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-    e.preventDefault();
-  }
-
   player.onKeyDown(e.code);
-
   if (e.repeat) return;
 
   switch (e.code) {
@@ -645,6 +1739,10 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+  if (e.code === 'Tab' && scoreboardHeld) {
+    scoreboardHeld = false;
+    hud.setScoreboardVisible(false);
+  }
   player.onKeyUp(e.code);
 });
 
@@ -656,7 +1754,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(w, h);
   if (composer) composer.setSize(w, h);
   if (bloomPass) bloomPass.setSize(w, h);
-  if (gameState === 'PAUSED') needsPauseRender = true;
+  if (gameState === 'PAUSED' || gameState === 'PERK_DRAFT') needsPauseRender = true;
 });
 
 // -----------------------------------------------------------------------------
@@ -668,11 +1766,8 @@ let fpsFrames = 0;
 let currentFps = 60;
 
 function renderFrame() {
-  if (quality === 'high' && composer) {
-    composer.render();
-  } else {
-    renderer.render(scene, camera);
-  }
+  if (quality === 'high' && composer) composer.render();
+  else renderer.render(scene, camera);
 }
 
 function animate(now) {
@@ -682,7 +1777,7 @@ function animate(now) {
   lastTime = now;
   const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
-  if (gameState === 'PAUSED') {
+  if (gameState === 'PAUSED' || gameState === 'PERK_DRAFT') {
     if (needsPauseRender) {
       needsPauseRender = false;
       renderFrame();
@@ -690,7 +1785,6 @@ function animate(now) {
     return;
   }
 
-  // FPS telemetry (clamped so tab refocus doesn't briefly display 0 FPS)
   fpsAccum += Math.min(Math.max(rawDt, 0), 0.25);
   fpsFrames += 1;
   if (fpsAccum >= 0.45) {
@@ -700,7 +1794,6 @@ function animate(now) {
     hud.updateFps(currentFps);
   }
 
-  // Always animate map props (radar dish, beacons, helicopter dust, sky atmosphere)
   const elapsedSec = now * 0.001;
   if (mapData.animatedProps) {
     for (const prop of mapData.animatedProps) {
@@ -708,7 +1801,7 @@ function animate(now) {
     }
   }
 
-  if (gameState === 'MENU' || gameState === 'DEAD') {
+  if (gameState === 'MENU' || gameState === 'LOBBY' || gameState === 'DEAD' || gameState === 'MATCH_END') {
     menuOrbitAngle += dt * 0.14;
     const radius = 34;
     const camX = Math.sin(menuOrbitAngle) * radius;
@@ -725,36 +1818,89 @@ function animate(now) {
     return;
   }
 
-  // --- PLAYING ---
+  // --- PLAYING or RESPAWNING (bots keep fighting live during TDM respawn!) ---
   matchElapsed += dt;
 
-  // Update killstreak active timers
+  // TDM match timer & adaptive DDA update
+  if (gameMode === 'tdm') {
+    tdmTimeLeft = Math.max(0, tdmTimeLeft - dt);
+    dda.update(dt, { alphaScore: tdmAlphaScore, bravoScore: tdmBravoScore });
+    if (tdmTimeLeft <= 0 && (gameState === 'PLAYING' || gameState === 'RESPAWNING')) {
+      endTDMMatch();
+      return;
+    }
+  } else {
+    dda.update(dt, null);
+  }
+
+  if (gameState === 'RESPAWNING') {
+    playerRespawnTimer -= dt;
+    hud.showRespawn({
+      killerName: playerLastKiller?.gamertag,
+      weaponLabel: playerLastKiller?.weaponLabel,
+      killerHp: playerLastKiller?.health,
+      timeLeft: playerRespawnTimer,
+      canBoost: !streakBoostUsed,
+    });
+    // Gentle elevated battlefield view while respawning
+    enemies.update(dt, elapsedSec, player.position, player.eyePosition, handlePlayerDamaged, player.yaw, false);
+    vfxManager.update(dt);
+    if (scoreboardHeld) {
+      const { alphaRows, bravoRows } = buildScoreboardRows();
+      const mapDef = MAP_DEFS.find((m) => m.id === metaStore.data.selectedMap) || MAP_DEFS[0];
+      hud.updateScoreboard({
+        mapName: mapDef.name,
+        diffLabel: 'QUICK PLAY',
+        alphaScore: tdmAlphaScore,
+        bravoScore: tdmBravoScore,
+        clockText: formatClock(tdmTimeLeft),
+        alphaRows,
+        bravoRows,
+      });
+    }
+    if (playerRespawnTimer <= 0) {
+      respawnPlayerNow();
+    }
+    renderFrame();
+    return;
+  }
+
+  if (stats.invulnTimer > 0) stats.invulnTimer = Math.max(0, stats.invulnTimer - dt);
+  if (stats.doublePtsTimer > 0) stats.doublePtsTimer = Math.max(0, stats.doublePtsTimer - dt);
+  if (stats.instaKillTimer > 0) {
+    stats.instaKillTimer = Math.max(0, stats.instaKillTimer - dt);
+    if (stats.instaKillTimer === 0) syncWeaponModifiers();
+  }
+
   for (const id of Object.keys(killstreaks)) {
     if (killstreaks[id].activeTime > 0) {
       killstreaks[id].activeTime = Math.max(0, killstreaks[id].activeTime - dt);
     }
   }
 
-  // Multikill timer
   if (stats.multikillTimer > 0) {
     stats.multikillTimer = Math.max(0, stats.multikillTimer - dt);
     if (stats.multikillTimer === 0) stats.multikillCount = 0;
   }
 
-  // CoD Health Regeneration
+  // Health Regeneration (scaled by Quick Regen armory upgrade)
+  const metaBonus = metaStore.getBonusStats();
   stats.timeSinceDamage += dt;
-  if (stats.health > 0 && stats.health < GAME_CONFIG.maxHealth && stats.timeSinceDamage >= GAME_CONFIG.healthRegenDelay) {
-    stats.health = Math.min(GAME_CONFIG.maxHealth, stats.health + GAME_CONFIG.healthRegenRate * dt);
+  const regenDelay = GAME_CONFIG.healthRegenDelay * metaBonus.regenDelayMult;
+  const regenRate = GAME_CONFIG.healthRegenRate * metaBonus.regenRateMult;
+  if (stats.health > 0 && stats.health < stats.maxHealth && stats.timeSinceDamage >= regenDelay) {
+    stats.health = Math.min(stats.maxHealth, stats.health + regenRate * dt);
   }
 
-  // Player Movement
   const preWeaponState = weapons.getState();
   const activeWeaponDef = WEAPONS[preWeaponState.weaponId] || WEAPONS.m4a1;
-  const speedBoost = killstreaks.overcharge.activeTime > 0 ? 1.25 : 1.0;
+  const speedBoost = (killstreaks.overcharge.activeTime > 0 ? 1.25 : 1.0) * perkMods.moveSpeedMult;
   const playerState = player.update(dt, activeWeaponDef.moveSpeedMult ?? 1, preWeaponState.isAds, speedBoost);
 
-  // Weapon Update & Combat Raycast
   const hitMeshes = enemies.getHitMeshes();
+  if (touchControls.active) {
+    touchControls.updateAutoFire(dt, camera, hitMeshes, mapData.raycastMeshes, activeWeaponDef.range || 130);
+  }
   weapons.update(
     dt,
     playerState,
@@ -763,55 +1909,130 @@ function animate(now) {
     (pos, radius, maxDmg) => handleExplosiveDamage(pos, radius, maxDmg, 'FRAG')
   );
 
-  // Sync recoil / shake / shotsFired from WeaponSystem
   if (typeof weapons.consumeShotEvents === 'function') {
     const ev = weapons.consumeShotEvents();
     if (ev) {
-      if (ev.shotsFired > 0) stats.shotsFired += ev.shotsFired;
+      if (ev.shotsFired > 0) {
+        stats.shotsFired += ev.shotsFired;
+        if (gameMode === 'tdm') enemies.notifySound(player.position, 34, 'alpha', 'gunfire');
+      }
       if (ev.recoilPitch || ev.recoilYaw) player.addRecoil(ev.recoilPitch || 0, ev.recoilYaw || 0);
       if (ev.shake) player.addCameraShake(ev.shake);
     }
   }
 
-  // Enemy AI Update
-  enemies.update(dt, elapsedSec, player.position, player.eyePosition, handlePlayerDamaged, player.yaw);
-
-  // Wave Clear & Intermission
-  const remaining = enemies.getRemainingInWave();
-  if (stats.intermissionTimer > 0) {
-    stats.intermissionTimer -= dt;
-    if (stats.intermissionTimer <= 0) {
-      stats.wave += 1;
-      stats.intermissionTimer = 0;
-      enemies.startWave(stats.wave);
-      soundEngine.playWaveStart?.();
-      hud.showCenterBanner(`WAVE ${stats.wave}`, 'HOSTILES DEPLOYING', '#f5a623', 2400);
+  // Sprinting footsteps alert nearby opposing bots in TDM (within 11m)
+  if (gameMode === 'tdm' && playerState.isSprinting) {
+    footstepSoundTimer -= dt;
+    if (footstepSoundTimer <= 0) {
+      footstepSoundTimer = 0.45;
+      enemies.notifySound(player.position, 11, 'alpha', 'footstep');
     }
-  } else if (remaining === 0) {
-    const waveBonus = 250 * stats.wave;
-    stats.score += waveBonus;
-    weapons.refillAllAmmo();
-    stats.intermissionTimer = 3.5;
-    hud.showCenterBanner(
-      `WAVE ${stats.wave} CLEAR`,
-      `+${waveBonus} BONUS • AMMO RESUPPLIED`,
-      '#34d399',
-      2900
-    );
   }
 
-  // VFX & Ambient Audio
+  enemies.update(dt, elapsedSec, player.position, player.eyePosition, handlePlayerDamaged, player.yaw, true);
+
+  // Field Drops pickup check (Survival only)
+  if (gameMode === 'survival') {
+    drops.update(dt, player.position, (def) => {
+      soundEngine.playPickup?.(def.id);
+      hud.showScorePopup(def.label, def.id === 'insta_kill' || def.id === 'double_pts');
+      if (def.id === 'ammo') {
+        weapons.refillAllAmmo();
+      } else if (def.id === 'medkit') {
+        stats.health = Math.min(stats.maxHealth, stats.health + 45);
+      } else if (def.id === 'double_pts') {
+        stats.doublePtsTimer = 15;
+      } else if (def.id === 'insta_kill') {
+        stats.instaKillTimer = 10;
+        syncWeaponModifiers();
+      }
+    });
+
+    // Wave Clear -> short celebration -> Between-Wave Perk Draft!
+    const remaining = enemies.getRemainingInWave();
+    if (stats.intermissionTimer > 0) {
+      stats.intermissionTimer -= dt;
+      if (stats.intermissionTimer <= 0) {
+        stats.intermissionTimer = 0;
+        openPerkDraft(stats.wave);
+        return;
+      }
+    } else if (remaining === 0) {
+      const waveBonus = 250 * stats.wave;
+      stats.score += waveBonus;
+      weapons.refillAllAmmo();
+      stats.intermissionTimer = 1.6;
+      hud.showCenterBanner(
+        `WAVE ${stats.wave} CLEAR`,
+        `+${waveBonus} BONUS • SELECT PERK`,
+        '#34d399',
+        1500
+      );
+    }
+  }
+
+  // Project overhead blue ally tags in TDM
+  if (gameMode === 'tdm') {
+    const allies = enemies.getAllyTagData();
+    const projected = [];
+    for (const a of allies) {
+      tmpProj.set(a.pos.x, a.pos.y + a.height + 0.32, a.pos.z);
+      const dist = player.eyePosition.distanceTo(tmpProj);
+      tmpProj.project(camera);
+      const visible = tmpProj.z > -1 && tmpProj.z < 1 && Math.abs(tmpProj.x) <= 1.05 && Math.abs(tmpProj.y) <= 1.05;
+      if (!visible) {
+        projected.push({ visible: false });
+        continue;
+      }
+      const sx = (tmpProj.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-tmpProj.y * 0.5 + 0.5) * window.innerHeight;
+      projected.push({
+        visible: true,
+        gamertag: a.gamertag,
+        health: a.health,
+        maxHealth: a.maxHealth,
+        x: sx,
+        y: sy,
+        dimmed: dist > 26,
+      });
+    }
+    hud.updateAllyTags(projected);
+
+    if (scoreboardHeld) {
+      const { alphaRows, bravoRows } = buildScoreboardRows();
+      const mapDef = MAP_DEFS.find((m) => m.id === metaStore.data.selectedMap) || MAP_DEFS[0];
+      hud.updateScoreboard({
+        mapName: mapDef.name,
+        diffLabel: 'QUICK PLAY',
+        alphaScore: tdmAlphaScore,
+        bravoScore: tdmBravoScore,
+        clockText: formatClock(tdmTimeLeft),
+        alphaRows,
+        bravoRows,
+      });
+    }
+  } else {
+    hud.updateAllyTags([]);
+  }
+
+  const remaining = gameMode === 'survival' ? enemies.getRemainingInWave() : 0;
+
   vfxManager.update(dt);
-  const lowHealthRatio = stats.health < 45 ? (45 - stats.health) / 45 : 0;
+  const lowHealthRatio = stats.health < stats.maxHealth * 0.45 ? (stats.maxHealth * 0.45 - stats.health) / (stats.maxHealth * 0.45) : 0;
   soundEngine.updateAmbient?.(dt, lowHealthRatio);
 
-  // Update HUD
   const wState = weapons.getState();
   const uavActive = killstreaks.uav.activeTime > 0;
   hud.updateHUD({
     dt,
+    mode: gameMode,
+    tdmAlphaScore,
+    tdmBravoScore,
+    tdmScoreLimit: TDM_SCORE_LIMIT,
+    tdmClockText: formatClock(tdmTimeLeft),
     health: stats.health,
-    maxHealth: GAME_CONFIG.maxHealth,
+    maxHealth: stats.maxHealth,
     isSprinting: playerState.isSprinting,
     isCrouching: playerState.isCrouching,
     isSliding: playerState.isSliding,
@@ -819,29 +2040,32 @@ function animate(now) {
     wave: stats.wave,
     intermission: stats.intermissionTimer > 0,
     enemiesRemaining: remaining,
+    boss: gameMode === 'survival' ? enemies.getActiveBoss() : null,
     score: stats.score,
     streak: stats.streak,
     uavTimeLeft: killstreaks.uav.activeTime,
     stimTimeLeft: killstreaks.overcharge.activeTime,
     airstrikeActive: killstreaks.airstrike.activeTime > 0,
+    doublePtsLeft: stats.doublePtsTimer,
+    instaKillLeft: stats.instaKillTimer,
     killstreaks: {
       uav: {
         ready: killstreaks.uav.ready,
         active: killstreaks.uav.activeTime > 0,
         kills: SCORESTREAKS.uav.kills,
-        progress: stats.streak,
+        progress: killstreaks.uav.earnedThisCycle ? SCORESTREAKS.uav.kills : stats.streakCycle,
       },
       overcharge: {
         ready: killstreaks.overcharge.ready,
         active: killstreaks.overcharge.activeTime > 0,
         kills: SCORESTREAKS.overcharge.kills,
-        progress: stats.streak,
+        progress: killstreaks.overcharge.earnedThisCycle ? SCORESTREAKS.overcharge.kills : stats.streakCycle,
       },
       airstrike: {
         ready: killstreaks.airstrike.ready,
         active: killstreaks.airstrike.activeTime > 0,
         kills: SCORESTREAKS.airstrike.kills,
-        progress: stats.streak,
+        progress: killstreaks.airstrike.earnedThisCycle ? SCORESTREAKS.airstrike.kills : stats.streakCycle,
       },
     },
     playerPos: player.position,
@@ -858,91 +2082,44 @@ requestAnimationFrame(animate);
 // -----------------------------------------------------------------------------
 // Verification / Debug API
 // -----------------------------------------------------------------------------
-window.__COD_GAME__ = {
+window.__GAME__ = {
   getDebugState() {
     const wState = weapons.getState();
     return {
+      platform: platform.id,
+      gameMode,
+      difficulty,
       gameState,
       matchElapsed,
       fps: Math.round(currentFps),
       health: stats.health,
+      maxHealth: stats.maxHealth,
       score: stats.score,
       kills: stats.kills,
+      deaths: playerDeaths,
+      assists: playerAssists,
       headshots: stats.headshots,
-      shotsFired: stats.shotsFired,
-      shotsHit: stats.shotsHit,
       streak: stats.streak,
+      streakCycle: stats.streakCycle,
       bestStreak: stats.bestStreak,
       wave: stats.wave,
+      tdmAlphaScore,
+      tdmBravoScore,
+      tdmTimeLeft: Math.round(tdmTimeLeft),
+      ddaFactor: Number(dda.ddaFactor.toFixed(3)),
+      rosterCount: tdmRoster.length,
       enemiesAlive: enemies.getAliveCount(),
       enemiesRemaining: enemies.getRemainingInWave(),
       playerPos: { x: player.position.x, y: player.position.y, z: player.position.z },
-      playerYaw: player.yaw,
-      playerPitch: player.pitch,
       weapon: wState,
-      killstreaks: {
-        uav: { ...killstreaks.uav },
-        overcharge: { ...killstreaks.overcharge },
-        airstrike: { ...killstreaks.airstrike },
-      },
       quality,
+      perks: { ...perks },
       errorCount: runtimeErrors.length,
     };
   },
-  startMatch(weaponId) {
-    startMatch(weaponId || selectedLoadout);
-  },
-  pause() {
-    pauseMatch();
-  },
-  resume() {
-    resumeMatch();
-  },
-  setAds(active) {
-    adsToggled = Boolean(active);
-    weapons.setAds(adsToggled || rmbHeld);
-    return adsToggled;
-  },
-  lookAt(yaw, pitch = 0) {
-    if (typeof yaw === 'number') player.yaw = yaw;
-    if (typeof pitch === 'number') {
-      player.pitch = Math.max(-1.45, Math.min(1.45, pitch));
-    }
-    camera.rotation.order = 'YXZ';
-    camera.rotation.set(player.pitch, player.yaw, 0);
-  },
-  fireOnce() {
-    if (gameState !== 'PLAYING') return false;
-    let fired = false;
-    weapons.setFiring(true);
-    const hitMeshes = enemies.getHitMeshes();
-    weapons.update(
-      0.016,
-      { speed: 0, isMoving: false, isSprinting: false, isCrouching: false, isSliding: false, isGrounded: true, surface: 'concrete' },
-      hitMeshes,
-      handleWeaponHit,
-      (pos, radius, maxDmg) => handleExplosiveDamage(pos, radius, maxDmg, 'FRAG')
-    );
-    if (typeof weapons.consumeShotEvents === 'function') {
-      const ev = weapons.consumeShotEvents();
-      if (ev) {
-        if (ev.shotsFired > 0) {
-          stats.shotsFired += ev.shotsFired;
-          fired = true;
-        }
-        if (ev.recoilPitch || ev.recoilYaw) player.addRecoil(ev.recoilPitch || 0, ev.recoilYaw || 0);
-        if (ev.shake) player.addCameraShake(ev.shake);
-      }
-    }
-    weapons.setFiring(false);
-    return fired;
-  },
-  triggerKillstreak(id) {
-    if (!killstreaks[id]) return false;
-    killstreaks[id].ready = true;
-    return triggerKillstreak(id);
-  },
-  getErrors() {
-    return [...runtimeErrors];
-  },
+  startMatch(weaponId) { startMatch(weaponId || selectedLoadout); },
+  startTDM() { openTDMLobby(); },
+  pause() { pauseMatch(); },
+  resume() { resumeMatch(); },
+  getErrors() { return [...runtimeErrors]; },
 };

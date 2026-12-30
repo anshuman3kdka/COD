@@ -309,7 +309,58 @@ export class WeaponSystem {
         // Shot events accumulated for main.js camera recoil / accuracy tracking
         this._pendingShots = { shotsFired: 0, recoilPitch: 0, recoilYaw: 0, shake: 0 };
 
+        // Runtime perk / meta / buff modifiers
+        this.mods = {
+            reloadMult: 1.0,
+            damageMult: 1.0,
+            pierceCount: 0,
+            adsSpeedMult: 1.0,
+            fragRadiusMult: 1.0,
+            fragDamageMult: 1.0,
+            reserveMult: 1.0,
+            extraMaxFrags: 0,
+            instaKill: false,
+        };
+
         this.reset('m4a1');
+    }
+
+    setModifiers(patch = {}) {
+        this.mods = { ...this.mods, ...patch };
+        this.maxGrenades = 3 + (this.mods.extraMaxFrags || 0);
+        if (this.grenades > this.maxGrenades) this.grenades = this.maxGrenades;
+    }
+
+    applyCamo(camoDef) {
+        if (!camoDef) return;
+        const setColor = (mat, hex) => {
+            if (mat && mat.color && typeof hex === 'number') {
+                mat.color.setHex(hex);
+            }
+        };
+        setColor(this.mats.gunmetal, camoDef.gunmetal);
+        setColor(this.mats.polymer, camoDef.polymer);
+        setColor(this.mats.weaponTan, camoDef.tan);
+        // Also update M24 cloned materials if stored
+        const m24 = this.models.m24;
+        if (m24?.materials) {
+            for (const mat of m24.materials) {
+                if (mat.color && mat.metalness >= 0.7 && mat.roughness >= 0.3) {
+                    mat.color.setHex(camoDef.gunmetal);
+                } else if (mat.color && mat.metalness >= 0.15 && mat.metalness <= 0.26 && mat.roughness >= 0.55) {
+                    mat.color.setHex(camoDef.tan);
+                }
+            }
+        }
+    }
+
+    restoreMagFraction(pct = 0.2) {
+        if (pct <= 0) return;
+        const w = WEAPONS[this.currentWeaponId];
+        const a = this.ammo[this.currentWeaponId];
+        if (!w || !a) return;
+        const add = Math.max(1, Math.round(w.magSize * pct));
+        a.mag = Math.min(w.magSize, a.mag + add);
     }
 
     _buildArmRig(side, shoulderPos, wristPos, customMats = null) {
@@ -870,9 +921,11 @@ export class WeaponSystem {
     }
 
     reset(loadoutWeaponId = 'm4a1') {
+        const resMult = this.mods?.reserveMult || 1.0;
+        this.maxGrenades = 3 + (this.mods?.extraMaxFrags || 0);
         for (const id of WEAPON_ORDER) {
             const w = WEAPONS[id];
-            this.ammo[id] = { mag: w.magSize, reserve: w.reserveAmmo };
+            this.ammo[id] = { mag: w.magSize, reserve: Math.round(w.reserveAmmo * resMult) };
             this._resetModelParts(this.models[id]);
             this.models[id].root.visible = false;
         }
@@ -946,10 +999,11 @@ export class WeaponSystem {
     }
 
     refillAllAmmo() {
+        const resMult = this.mods?.reserveMult || 1.0;
         for (const id of WEAPON_ORDER) {
             const w = WEAPONS[id];
             this.ammo[id].mag = w.magSize;
-            this.ammo[id].reserve = w.reserveAmmo;
+            this.ammo[id].reserve = Math.round(w.reserveAmmo * resMult);
         }
         this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
     }
@@ -1016,7 +1070,7 @@ export class WeaponSystem {
         }
         this.isReloading = true;
         this.reloadElapsed = 0;
-        this.reloadDuration = w.reloadTime;
+        this.reloadDuration = Math.max(0.55, w.reloadTime * (this.mods?.reloadMult || 1.0));
         this.reloadStage = 1;
         if (this.soundEngine?.playReload) {
             this.soundEngine.playReload('magout');
@@ -1120,7 +1174,11 @@ export class WeaponSystem {
                     this.soundEngine.playExplosion(camPos.distanceTo(boomPos));
                 }
                 if (typeof onGrenadeExplodeCallback === 'function') {
-                    onGrenadeExplodeCallback(boomPos, 8.5, 160);
+                    onGrenadeExplodeCallback(
+                        boomPos,
+                        8.5 * (this.mods?.fragRadiusMult || 1.0),
+                        Math.round(160 * (this.mods?.fragDamageMult || 1.0))
+                    );
                 }
                 continue;
             }
@@ -1327,19 +1385,24 @@ export class WeaponSystem {
         const maxEnemyDist = worldHit ? worldHit.distance + 0.015 : w.range;
 
         // 2. Check enemy hitboxes within unoccluded range
-        let enemyHit = null;
+        // Support FMJ piercing through multiple enemies
+        const maxEnemyHits = 1 + (this.mods?.pierceCount || 0);
+        const enemyHits = [];
         if (enemyHitMeshes && enemyHitMeshes.length > 0) {
             const eHits = _raycaster.intersectObjects(enemyHitMeshes, false);
+            const seenEnemies = new Set();
             for (let i = 0; i < eHits.length; i++) {
                 const candidate = eHits[i];
-                if (candidate.object.userData && candidate.object.userData.enemyId !== undefined) {
-                    if (candidate.distance <= maxEnemyDist) {
-                        enemyHit = candidate;
-                    }
-                    break;
+                const eid = candidate.object.userData?.enemyId;
+                if (eid === undefined || seenEnemies.has(eid)) continue;
+                if (candidate.distance <= maxEnemyDist) {
+                    seenEnemies.add(eid);
+                    enemyHits.push(candidate);
+                    if (enemyHits.length >= maxEnemyHits) break;
                 }
             }
         }
+        const enemyHit = enemyHits.length > 0 ? enemyHits[0] : null;
 
         // Compute tracer end point
         const endPoint = _tmpVecC
@@ -1353,37 +1416,42 @@ export class WeaponSystem {
                   .copy(_raycaster.ray.origin)
                   .add(_tmpOffset.set(0, -0.06, 0).applyQuaternion(_camQuat));
 
-        if (enemyHit) {
-            endPoint.copy(enemyHit.point);
-            const hitbox = enemyHit.object.userData.hitbox || 'torso';
-            const enemyId = enemyHit.object.userData.enemyId;
-            const isHeadshot = hitbox === 'head';
-
-            // Distance falloff
-            const falloffStart = w.range * 0.45;
-            let dmgMult = 1.0;
-            if (enemyHit.distance > falloffStart) {
-                const t = Math.min(1, (enemyHit.distance - falloffStart) / (w.range - falloffStart));
-                dmgMult = THREE.MathUtils.lerp(1.0, 0.58, t);
-            }
-            const zoneMult = isHeadshot ? w.headshotMult : hitbox === 'limb' ? 0.82 : 1.0;
-            const finalDamage = Math.round(w.damage * dmgMult * zoneMult);
-
+        if (enemyHits.length > 0) {
+            endPoint.copy(enemyHits[enemyHits.length - 1].point);
             _tmpNormal.copy(_raycaster.ray.direction).negate();
-            if (this.vfxManager?.spawnImpact) {
-                this.vfxManager.spawnImpact(enemyHit.point, _tmpNormal, SURFACE_TYPES.FLESH);
-            }
-            if (typeof onHitCallback === 'function') {
-                onHitCallback({
-                    enemyId,
-                    damage: finalDamage,
-                    hitbox,
-                    point: enemyHit.point.clone(),
-                    normal: _tmpNormal.clone(),
-                    weaponId: w.id,
-                    distance: enemyHit.distance,
-                    isHeadshot,
-                });
+            for (let h = 0; h < enemyHits.length; h++) {
+                const eh = enemyHits[h];
+                const hitbox = eh.object.userData.hitbox || 'torso';
+                const enemyId = eh.object.userData.enemyId;
+                const isHeadshot = hitbox === 'head';
+
+                // Distance falloff
+                const falloffStart = w.range * 0.45;
+                let dmgMult = 1.0;
+                if (eh.distance > falloffStart) {
+                    const t = Math.min(1, (eh.distance - falloffStart) / (w.range - falloffStart));
+                    dmgMult = THREE.MathUtils.lerp(1.0, 0.58, t);
+                }
+                const zoneMult = isHeadshot ? w.headshotMult : hitbox === 'limb' ? 0.82 : 1.0;
+                const pierceFalloff = h === 0 ? 1.0 : Math.pow(0.82, h);
+                const rawDmg = w.damage * dmgMult * zoneMult * (this.mods?.damageMult || 1.0) * pierceFalloff;
+                const finalDamage = this.mods?.instaKill ? Math.max(250, Math.round(rawDmg * 3.5)) : Math.round(rawDmg);
+
+                if (this.vfxManager?.spawnImpact) {
+                    this.vfxManager.spawnImpact(eh.point, _tmpNormal, SURFACE_TYPES.FLESH);
+                }
+                if (typeof onHitCallback === 'function') {
+                    onHitCallback({
+                        enemyId,
+                        damage: finalDamage,
+                        hitbox,
+                        point: eh.point.clone(),
+                        normal: _tmpNormal.clone(),
+                        weaponId: w.id,
+                        distance: eh.distance,
+                        isHeadshot,
+                    });
+                }
             }
         } else if (worldHit) {
             endPoint.copy(worldHit.point);
@@ -1629,7 +1697,7 @@ export class WeaponSystem {
         // ADS interpolation + FOV zoom
         const wantsAds = this.isAds && !this.isReloading && this.switchPhase === 'idle' && !playerState?.isSprinting;
         const targetAds = wantsAds ? 1 : 0;
-        const adsRate = w.adsSpeed * (wantsAds ? 1.0 : 1.15);
+        const adsRate = w.adsSpeed * (this.mods?.adsSpeedMult || 1.0) * (wantsAds ? 1.0 : 1.15);
         this.adsProgress = THREE.MathUtils.lerp(this.adsProgress, targetAds, 1 - Math.exp(-adsRate * clampedDt));
         if (Math.abs(this.adsProgress - targetAds) < 0.002) this.adsProgress = targetAds;
         const adsEase = this.adsProgress * this.adsProgress * (3 - 2 * this.adsProgress);

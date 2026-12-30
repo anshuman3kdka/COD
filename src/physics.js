@@ -387,6 +387,7 @@ export class PlayerController {
     this._currentHeight = GAME_CONFIG.playerHeight;
     this._currentEyeOffset = GAME_CONFIG.playerHeight - 0.12;
     this._keys = new Set();
+    this._touchMove = { fwd: 0, right: 0, sprint: false, crouch: false };
 
     // Slide & jump timing
     this._slideTimer = 0;
@@ -421,6 +422,10 @@ export class PlayerController {
    */
   clearInputs() {
     this._keys.clear();
+    this._touchMove.fwd = 0;
+    this._touchMove.right = 0;
+    this._touchMove.sprint = false;
+    this._touchMove.crouch = false;
     this._jumpBufferTimer = 0;
     this._coyoteTimer = 0;
     this.isSprinting = false;
@@ -428,6 +433,26 @@ export class PlayerController {
     this._slideTimer = 0;
     this.velocity.x = 0;
     this.velocity.z = 0;
+  }
+
+  setTouchMove(fwd = 0, right = 0, sprint = false) {
+    this._touchMove.fwd = Math.max(-1, Math.min(1, fwd));
+    this._touchMove.right = Math.max(-1, Math.min(1, right));
+    this._touchMove.sprint = Boolean(sprint);
+  }
+
+  setTouchCrouch(down = false) {
+    this._touchMove.crouch = Boolean(down);
+  }
+
+  triggerTouchJump() {
+    this._jumpBufferTimer = 0.12;
+  }
+
+  triggerTouchSlide() {
+    if (this.isGrounded && !this.isSliding && this._slideCooldown <= 0) {
+      this._startSlide();
+    }
   }
 
   reset(spawnPoint = { x: 0, y: 0, z: 19.2, yaw: 0 }) {
@@ -534,6 +559,9 @@ export class PlayerController {
     if (this.soundEngine && typeof this.soundEngine.playSlide === 'function') {
       this.soundEngine.playSlide();
     }
+    if (typeof this.onSlide === 'function') {
+      this.onSlide();
+    }
   }
 
   addCameraShake(amount) {
@@ -578,21 +606,25 @@ export class PlayerController {
     this._slideCooldown = Math.max(0, this._slideCooldown - safeDt);
     this._jumpBufferTimer = Math.max(0, this._jumpBufferTimer - safeDt);
 
-    const moveFwd =
+    const keyFwd =
       (this._keys.has('KeyW') || this._keys.has('ArrowUp') ? 1 : 0) -
       (this._keys.has('KeyS') || this._keys.has('ArrowDown') ? 1 : 0);
-    const moveRight =
+    const keyRight =
       (this._keys.has('KeyD') || this._keys.has('ArrowRight') ? 1 : 0) -
       (this._keys.has('KeyA') || this._keys.has('ArrowLeft') ? 1 : 0);
+
+    const moveFwd = Math.max(-1, Math.min(1, keyFwd + this._touchMove.fwd));
+    const moveRight = Math.max(-1, Math.min(1, keyRight + this._touchMove.right));
 
     const wantsCrouch =
       this._keys.has('KeyC') ||
       this._keys.has('ControlLeft') ||
-      this._keys.has('ControlRight');
+      this._keys.has('ControlRight') ||
+      this._touchMove.crouch;
 
     const wantsSprint =
-      (this._keys.has('ShiftLeft') || this._keys.has('ShiftRight')) &&
-      moveFwd > 0 &&
+      (this._keys.has('ShiftLeft') || this._keys.has('ShiftRight') || this._touchMove.sprint) &&
+      moveFwd > 0.1 &&
       !isAds &&
       !this.isSliding;
 

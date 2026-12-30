@@ -70,9 +70,9 @@ function createSkyDome(sunDirection) {
         vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.30, h));
         col = mix(col, uZenithColor, smoothstep(0.16, 0.86, h));
 
-        // Atmospheric desert dust band near horizon
+        // Atmospheric haze band near horizon (uses uHorizonColor so Night/Sandstorm stay cohesive)
         float dustBand = exp(-abs(dir.y) * 8.5);
-        col = mix(col, vec3(0.93, 0.76, 0.54), dustBand * 0.48);
+        col = mix(col, uHorizonColor * 1.04, dustBand * 0.45);
 
         // Soft drifting high-altitude cirrus clouds & warm sunlit undersides
         float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
@@ -152,6 +152,7 @@ export function buildCombatMap(scene, textureLib) {
   const raycastMeshes = [];
   const minimapShapes = [];
   const animatedProps = [];
+  const staticPointLights = [];
   const groundZones = [];
 
   const mapGroup = new THREE.Group();
@@ -1148,9 +1149,11 @@ export function buildCombatMap(scene, textureLib) {
   const nbLight1 = new THREE.PointLight(0xffcb88, 12, 18, 1.6);
   nbLight1.position.set(-6.5, 2.9, -28.0);
   mapGroup.add(nbLight1);
+  staticPointLights.push(nbLight1);
   const nbLight2 = new THREE.PointLight(0xffcb88, 12, 18, 1.6);
   nbLight2.position.set(6.5, 2.9, -28.0);
   mapGroup.add(nbLight2);
+  staticPointLights.push(nbLight2);
 
   // Overhead 2nd-floor balcony deck slab (y = 3.8)
   addSlab({
@@ -1336,6 +1339,7 @@ export function buildCombatMap(scene, textureLib) {
     const pt = new THREE.PointLight(0xffd295, 14, 22, 1.5);
     pt.position.set(lx, ly - 0.5, lz);
     mapGroup.add(pt);
+    staticPointLights.push(pt);
   });
 
   // ---------------------------------------------------------------------------
@@ -1484,6 +1488,7 @@ export function buildCombatMap(scene, textureLib) {
     const beaconLight = new THREE.PointLight(0xff2b1f, 6, 10, 2);
     beaconLight.position.set(0, 3.6, 7.22);
     heli.add(beaconLight);
+    staticPointLights.push(beaconLight);
 
     mapGroup.add(heli);
 
@@ -1666,6 +1671,7 @@ export function buildCombatMap(scene, textureLib) {
   const towerBeaconLight = new THREE.PointLight(0xff2020, 7, 14, 2);
   towerBeaconLight.position.set(29.0, wtDeckY + 10.1, -3.4);
   mapGroup.add(towerBeaconLight);
+  staticPointLights.push(towerBeaconLight);
 
   animatedProps.push({
     update(dt, elapsed) {
@@ -1958,6 +1964,90 @@ export function buildCombatMap(scene, textureLib) {
     clonedTextures.length = 0;
   }
 
+  const atmospheres = {
+    dustline: {
+      id: 'dustline',
+      name: 'OUTPOST DUSTLINE',
+      bg: 0xdcb486,
+      fogColor: 0xd8b184,
+      fogDensity: 0.0068,
+      zenith: 0x284a70,
+      mid: 0xc49567,
+      horizon: 0xefc48b,
+      sunGlow: 0xfff3d4,
+      hemiSky: 0xfce2b8,
+      hemiGround: 0x876c4e,
+      hemiInt: 1.15,
+      sunColor: 0xffe1b5,
+      sunInt: 2.4,
+      fillColor: 0x95bee6,
+      fillInt: 0.68,
+      exposure: 1.05,
+    },
+    night: {
+      id: 'night',
+      name: 'MIDNIGHT RAID',
+      bg: 0x0d1628,
+      fogColor: 0x101c33,
+      fogDensity: 0.0095,
+      zenith: 0x050914,
+      mid: 0x10203a,
+      horizon: 0x1d3557,
+      sunGlow: 0x9ec5fe,
+      hemiSky: 0x4c74a8,
+      hemiGround: 0x161d29,
+      hemiInt: 0.78,
+      sunColor: 0x9ec5fe,
+      sunInt: 1.15,
+      fillColor: 0x38bdf8,
+      fillInt: 0.42,
+      exposure: 1.18,
+    },
+    sandstorm: {
+      id: 'sandstorm',
+      name: 'RED SANDSTORM',
+      bg: 0xb96c45,
+      fogColor: 0xb8683e,
+      fogDensity: 0.0155,
+      zenith: 0x5c2e1f,
+      mid: 0xa65332,
+      horizon: 0xd98a52,
+      sunGlow: 0xffb36b,
+      hemiSky: 0xf4a261,
+      hemiGround: 0x593424,
+      hemiInt: 1.05,
+      sunColor: 0xff9f5a,
+      sunInt: 1.9,
+      fillColor: 0xd97746,
+      fillInt: 0.5,
+      exposure: 1.0,
+    },
+  };
+
+  function setAtmosphere(envId) {
+    const preset = atmospheres[envId] || atmospheres.dustline;
+    scene.background.setHex(preset.bg);
+    if (scene.fog) {
+      scene.fog.color.setHex(preset.fogColor);
+      scene.fog.density = preset.fogDensity;
+    }
+    const u = skyDome.material?.uniforms;
+    if (u) {
+      u.uZenithColor.value.setHex(preset.zenith);
+      u.uMidColor.value.setHex(preset.mid);
+      u.uHorizonColor.value.setHex(preset.horizon);
+      u.uSunColor.value.setHex(preset.sunGlow);
+    }
+    hemiLight.color.setHex(preset.hemiSky);
+    hemiLight.groundColor.setHex(preset.hemiGround);
+    hemiLight.intensity = preset.hemiInt;
+    sunLight.color.setHex(preset.sunColor);
+    sunLight.intensity = preset.sunInt;
+    fillLight.color.setHex(preset.fillColor);
+    fillLight.intensity = preset.fillInt;
+    return { id: preset.id, name: preset.name, exposure: preset.exposure };
+  }
+
   return {
     colliders,
     ramps,
@@ -1970,6 +2060,9 @@ export function buildCombatMap(scene, textureLib) {
     bounds,
     animatedProps,
     groundZones,
+    sunLight,
+    staticPointLights,
+    setAtmosphere,
     dispose,
   };
 }

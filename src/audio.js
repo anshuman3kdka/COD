@@ -16,7 +16,7 @@ export class SoundEngine {
     this.heartbeatTimer = 0.25;
     this._activeTransients = new Set();
     this.initialized = false;
-    this._ensureContext();
+    // Defer AudioContext creation until first user gesture (avoids autoplay warnings)
   }
 
   _ensureContext() {
@@ -152,6 +152,13 @@ export class SoundEngine {
     }
   }
 
+  setMuted(muted) {
+    this.muted = !!muted;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVolume, this.ctx.currentTime, 0.02);
+    }
+  }
+
   stopTransient() {
     for (const entry of this._activeTransients) {
       try {
@@ -174,7 +181,7 @@ export class SoundEngine {
   setMasterVolume(vol) {
     this.masterVolume = Math.max(0, Math.min(1, vol));
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVolume, this.ctx.currentTime, 0.02);
     }
   }
 
@@ -1229,5 +1236,22 @@ export class SoundEngine {
     } else {
       this.heartbeatTimer = 0.25;
     }
+  }
+
+  playPickup(type = 'ammo') {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.52, 0.06);
+    const base = type === 'medkit' ? 520 : type === 'insta_kill' ? 680 : type === 'double_pts' ? 620 : 460;
+    this._playTone({ type: 'triangle', dest: out, startTime: now, duration: 0.08, freqStart: base, freqEnd: base * 1.32, gain: 0.55, attack: 0.005 });
+    this._playTone({ type: 'sine', dest: out, startTime: now + 0.065, duration: 0.14, freqStart: base * 1.5, freqEnd: base * 1.75, gain: 0.45, attack: 0.005 });
+  }
+
+  playPerkSelect() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const out = this._createOutputChain(0, 0.58, 0.12);
+    this._playTone({ type: 'triangle', dest: out, startTime: now, duration: 0.09, freqStart: 392, freqEnd: 523, gain: 0.5, attack: 0.004 });
+    this._playTone({ type: 'sine', dest: out, startTime: now + 0.07, duration: 0.18, freqStart: 587, freqEnd: 784, gain: 0.52, attack: 0.006 });
   }
 }

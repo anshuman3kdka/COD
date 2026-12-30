@@ -3,27 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TASK FORCE // COD: OUTPOST</title>
+  <title>TASK FORCE // DUSTLINE OPS</title>
   <link
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f14'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23f5a623' stroke-width='2.2'/%3E%3Cline x1='16' y1='3' x2='16' y2='10' stroke='%23f5a623' stroke-width='2.2'/%3E%3Cline x1='16' y1='22' x2='16' y2='29' stroke='%23f5a623' stroke-width='2.2'/%3E%3Cline x1='3' y1='16' x2='10' y2='16' stroke='%23f5a623' stroke-width='2.2'/%3E%3Cline x1='22' y1='16' x2='29' y2='16' stroke='%23f5a623' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%23ef4444'/%3E%3C/svg%3E"
   />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap"
-    rel="stylesheet"
-  />
   <link rel="stylesheet" href="./styles.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
   <!-- WebGL Viewport -->
@@ -34,7 +20,7 @@
   <div id="stim-vignette" aria-hidden="true"></div>
   <div id="low-health-pulse" aria-hidden="true"></div>
 
-  <!-- Sniper Scope Overlay (M24 ADS) -->
+  <!-- Sniper Scope Overlay (SR-24 ADS) -->
   <div id="sniper-scope" class="hidden" aria-hidden="true">
     <div class="scope-vignette"></div>
     <svg class="scope-reticle" viewBox="0 0 600 600" preserveAspectRatio="xMidYMid meet">
@@ -85,7 +71,7 @@
       <text x="322" y="327" fill="rgba(255,255,255,0.45)" font-family="JetBrains Mono, monospace" font-size="9">200</text>
       <text x="324" y="351" fill="rgba(255,255,255,0.45)" font-family="JetBrains Mono, monospace" font-size="9">400</text>
       <text x="326" y="375" fill="rgba(255,255,255,0.45)" font-family="JetBrains Mono, monospace" font-size="9">600</text>
-      <text x="200" y="138" fill="rgba(245,166,35,0.55)" font-family="JetBrains Mono, monospace" font-size="10">M24 // 10× MIL-DOT</text>
+      <text x="200" y="138" fill="rgba(245,166,35,0.55)" font-family="JetBrains Mono, monospace" font-size="10">SR-24 // 10× MIL-DOT</text>
     </svg>
   </div>
 
@@ -96,7 +82,7 @@
       <div class="minimap-shell panel">
         <div class="minimap-compass-bar">
           <span class="compass-cardinal" id="compass-heading">N 000°</span>
-          <span class="compass-zone">OUTPOST DUSTLINE</span>
+          <span class="compass-zone" id="compass-zone">OUTPOST DUSTLINE</span>
         </div>
         <div class="minimap-canvas-wrap">
           <canvas id="minimap-canvas" width="170" height="170"></canvas>
@@ -105,7 +91,7 @@
       </div>
 
       <div class="hud-wave-stack">
-        <div class="wave-badge panel">
+        <div class="wave-badge panel" id="wave-badge">
           <span class="wave-label" id="hud-wave">WAVE 1</span>
           <span class="wave-divider"></span>
           <span class="wave-enemies"><strong id="hud-enemies">6</strong> HOSTILES</span>
@@ -125,13 +111,72 @@
             <span class="pill-dot"></span>
             <span>STRIKE INBOUND</span>
           </div>
+          <div class="status-pill dbl hidden" id="pill-dbl">
+            <span class="pill-dot"></span>
+            <span>2× SCORE</span>
+            <span class="pill-time" id="pill-dbl-time">15s</span>
+          </div>
+          <div class="status-pill insta hidden" id="pill-insta">
+            <span class="pill-dot"></span>
+            <span>OVERCHARGE</span>
+            <span class="pill-time" id="pill-insta-time">10s</span>
+          </div>
         </div>
       </div>
+    </div>
+
+    <!-- Top-Center: TDM Scorebar (4v4 mode) -->
+    <div id="tdm-scorebar" class="tdm-scorebar panel hidden" aria-hidden="true">
+      <div class="tdm-side alpha">
+        <div class="tdm-side-info">
+          <span class="tdm-team-label">ALPHA</span>
+          <span class="tdm-team-score" id="tdm-alpha-score">0</span>
+        </div>
+        <div class="tdm-bar-track"><div class="tdm-bar-fill alpha" id="tdm-alpha-fill"></div></div>
+      </div>
+      <div class="tdm-center-clock">
+        <span class="tdm-clock" id="tdm-clock">4:00</span>
+        <span class="tdm-goal">FIRST TO 35</span>
+      </div>
+      <div class="tdm-side bravo">
+        <div class="tdm-side-info">
+          <span class="tdm-team-score" id="tdm-bravo-score">0</span>
+          <span class="tdm-team-label">BRAVO</span>
+        </div>
+        <div class="tdm-bar-track"><div class="tdm-bar-fill bravo" id="tdm-bravo-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Top-Center: Boss Health Bar (only shown when boss is active) -->
+    <div id="boss-bar" class="boss-bar panel hidden" aria-hidden="true">
+      <div class="boss-bar-head">
+        <span class="boss-bar-name" id="boss-bar-name">WARLORD</span>
+        <span class="boss-bar-hp" id="boss-bar-hp">560 / 560</span>
+      </div>
+      <div class="boss-bar-track">
+        <div class="boss-bar-fill" id="boss-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- Pooled overhead blue ally nametags (4v4 TDM) -->
+    <div id="ally-tags" aria-hidden="true"></div>
+
+    <!-- Enemy frag proximity warning -->
+    <div id="frag-warning" class="frag-warning hidden" aria-hidden="true">⚠ FRAG NEARBY</div>
+
+    <!-- Pooled floating damage numbers (projected from 3D hit points) -->
+    <div id="damage-numbers" aria-hidden="true"></div>
+
+    <!-- Centered Pointer-Lock Prompt (desktop only, when unlocked during play) -->
+    <div id="aim-lock-hint" class="aim-lock-hint hidden">
+      CLICK VIEWPORT TO LOCK AIM • <kbd>ESC</kbd> PAUSE
     </div>
 
     <!-- Top-Right: Telemetry + Score/Streak + Kill Feed -->
     <div class="hud-top-right">
       <div class="telemetry-row">
+        <button type="button" class="icon-chip" id="btn-hud-mute" title="Mute / Unmute [M]">SFX</button>
+        <button type="button" class="icon-chip" id="btn-hud-fs" title="Toggle Fullscreen">FS</button>
         <div class="fps-chip" id="hud-fps">60 FPS</div>
         <div class="score-panel panel">
           <div class="score-metric">
@@ -203,8 +248,9 @@
       </div>
     </div>
 
-    <!-- Bottom-Left: Health & Tactical Stance -->
+    <!-- Bottom-Left: Active Perks + Health & Tactical Stance -->
     <div class="hud-bottom-left">
+      <div id="active-perks" class="active-perks"></div>
       <div class="health-panel panel">
         <div class="health-header">
           <div class="stance-badge" id="hud-stance">
@@ -259,7 +305,7 @@
         <div class="weapon-main-row">
           <div class="weapon-meta">
             <span class="weapon-category" id="hud-weapon-cat">ASSAULT RIFLE</span>
-            <span class="weapon-name" id="hud-weapon-name">M4A1 Tactical</span>
+            <span class="weapon-name" id="hud-weapon-name">MK4 Carbine</span>
           </div>
           <div class="ammo-readout">
             <span class="ammo-mag" id="hud-ammo-mag">30</span>
@@ -270,24 +316,24 @@
 
         <div class="weapon-bottom-row">
           <div class="weapon-slots">
-            <div class="slot-chip active" data-slot="1" id="slot-1">
+            <button type="button" class="slot-chip active" data-slot="1" id="slot-1">
               <span class="slot-num">1</span>
-              <span class="slot-name">M4A1</span>
-            </div>
-            <div class="slot-chip" data-slot="2" id="slot-2">
+              <span class="slot-name">MK4</span>
+            </button>
+            <button type="button" class="slot-chip" data-slot="2" id="slot-2">
               <span class="slot-num">2</span>
-              <span class="slot-name">MP7</span>
-            </div>
-            <div class="slot-chip" data-slot="3" id="slot-3">
+              <span class="slot-name">K7</span>
+            </button>
+            <button type="button" class="slot-chip" data-slot="3" id="slot-3">
               <span class="slot-num">3</span>
-              <span class="slot-name">M24</span>
-            </div>
+              <span class="slot-name">SR-24</span>
+            </button>
           </div>
-          <div class="grenade-chip" id="hud-grenades">
+          <button type="button" class="grenade-chip" id="hud-grenades">
             <span class="slot-num">G</span>
             <span class="frag-icon">◉</span>
-            <span class="frag-count" id="hud-frag-count">2</span>
-          </div>
+            <span class="frag-count" id="hud-frag-count">3</span>
+          </button>
         </div>
       </div>
     </div>
@@ -298,12 +344,36 @@
     <div class="menu-backdrop-gradient"></div>
     <div class="menu-layout">
       <header class="menu-header">
-        <div class="menu-eyebrow">CLASSIFIED OPERATION // 34.8124° N, 117.8842° W</div>
-        <h1 class="menu-title">
-          <span class="title-prefix">TASK FORCE //</span>
-          <span class="title-main">COD: OUTPOST</span>
-        </h1>
-        <p class="menu-subtitle">HOLD OUTPOST DUSTLINE AGAINST ESCALATING HOSTILE SQUADS</p>
+        <div class="menu-top-bar">
+          <div>
+            <div class="menu-eyebrow">CLASSIFIED OPERATION // 34.8124° N, 117.8842° W</div>
+            <h1 class="menu-title">
+              <span class="title-prefix">TASK FORCE //</span>
+              <span class="title-main">DUSTLINE OPS</span>
+            </h1>
+            <p class="menu-subtitle" id="menu-subtitle">4v4 TEAM DEATHMATCH • FIRST TO 35 KILLS</p>
+          </div>
+          <div class="meta-strip panel">
+            <div class="meta-pill">
+              <span class="meta-label">RANK</span>
+              <span class="meta-val cyan" id="meta-rank">LV 1</span>
+            </div>
+            <div class="meta-pill">
+              <span class="meta-label">CREDITS</span>
+              <span class="meta-val gold" id="meta-credits">0</span>
+            </div>
+            <div class="meta-pill">
+              <span class="meta-label">BEST</span>
+              <span class="meta-val" id="meta-best">W1 • 0</span>
+            </div>
+            <button type="button" class="meta-btn" id="btn-open-armory">ARMORY</button>
+            <button type="button" class="meta-btn" id="btn-open-contracts">
+              CONTRACTS
+              <span class="badge-dot hidden" id="contracts-badge"></span>
+            </button>
+          </div>
+        </div>
+        <div class="xp-bar-track"><div class="xp-bar-fill" id="meta-xp-fill"></div></div>
       </header>
 
       <div class="menu-grid">
@@ -311,15 +381,34 @@
         <section class="menu-section panel">
           <div class="section-head">
             <span class="section-tag">01</span>
-            <h2>PRIMARY LOADOUT</h2>
+            <h2>OPERATION &amp; LOADOUT</h2>
           </div>
+          <div class="mode-diff-row tdm-only" id="mode-diff-row">
+            <div class="setting-row compact">
+              <label>MODE</label>
+              <div class="segmented" id="menu-mode">
+                <button type="button" class="seg-btn active" data-mode="tdm">TDM 4v4</button>
+                <button type="button" class="seg-btn" data-mode="survival">SURVIVAL</button>
+              </div>
+            </div>
+            <div class="setting-row compact hidden" id="menu-diff-wrap">
+              <label>DIFFICULTY <span class="dda-badge">ADAPTIVE</span></label>
+              <div class="segmented seg-4" id="menu-difficulty">
+                <button type="button" class="seg-btn" data-diff="rookie">ROOKIE</button>
+                <button type="button" class="seg-btn active" data-diff="standard">STD</button>
+                <button type="button" class="seg-btn" data-diff="veteran">VET</button>
+                <button type="button" class="seg-btn" data-diff="spec_ops">SPEC</button>
+              </div>
+            </div>
+          </div>
+          <div class="map-selector" id="map-selector"></div>
           <div class="loadout-cards" id="loadout-cards">
             <button type="button" class="loadout-card active" data-weapon="m4a1">
               <div class="loadout-top">
                 <span class="loadout-slot">[1]</span>
                 <span class="loadout-cat">ASSAULT RIFLE</span>
               </div>
-              <div class="loadout-name">M4A1 Tactical</div>
+              <div class="loadout-name">MK4 Carbine</div>
               <div class="loadout-desc">Balanced 5.56 carbine • Holo optic • Reliable mid-range</div>
               <div class="stat-bars">
                 <div class="stat-row"><span>DMG</span><div class="stat-bar"><i style="width: 56%"></i></div></div>
@@ -332,9 +421,9 @@
             <button type="button" class="loadout-card" data-weapon="mp7">
               <div class="loadout-top">
                 <span class="loadout-slot">[2]</span>
-                <span class="loadout-cat">SMG // SUPPRESSED</span>
+                <span class="loadout-cat">SMG // CQB</span>
               </div>
-              <div class="loadout-name">MP7 CQB</div>
+              <div class="loadout-name">K7 PDW</div>
               <div class="loadout-desc">Rapid-fire PDW • Reflex dot • Maximum mobility</div>
               <div class="stat-bars">
                 <div class="stat-row"><span>DMG</span><div class="stat-bar"><i style="width: 40%"></i></div></div>
@@ -349,7 +438,7 @@
                 <span class="loadout-slot">[3]</span>
                 <span class="loadout-cat">SNIPER RIFLE</span>
               </div>
-              <div class="loadout-name">M24 SWS</div>
+              <div class="loadout-name">SR-24 Recon</div>
               <div class="loadout-desc">Bolt-action .308 • 10× mil-dot scope • Lethal headshots</div>
               <div class="stat-bars">
                 <div class="stat-row"><span>DMG</span><div class="stat-bar"><i style="width: 96%"></i></div></div>
@@ -380,7 +469,25 @@
               <label>GRAPHICS QUALITY</label>
               <div class="segmented" id="menu-quality">
                 <button type="button" class="seg-btn active" data-quality="high">HIGH</button>
-                <button type="button" class="seg-btn" data-quality="medium">MEDIUM</button>
+                <button type="button" class="seg-btn" data-quality="medium">MED</button>
+                <button type="button" class="seg-btn" data-quality="low">LOW</button>
+              </div>
+            </div>
+            <div class="setting-row-inline">
+              <div class="setting-row compact">
+                <label>DMG NUMBERS</label>
+                <div class="segmented" id="menu-dmg-nums">
+                  <button type="button" class="seg-btn active" data-val="on">ON</button>
+                  <button type="button" class="seg-btn" data-val="off">OFF</button>
+                </div>
+              </div>
+              <div class="setting-row compact">
+                <label>TOUCH UI</label>
+                <div class="segmented" id="menu-touch-mode">
+                  <button type="button" class="seg-btn active" data-val="auto">AUTO</button>
+                  <button type="button" class="seg-btn" data-val="on">ON</button>
+                  <button type="button" class="seg-btn" data-val="off">OFF</button>
+                </div>
               </div>
             </div>
           </section>
@@ -402,6 +509,7 @@
               <div><kbd>G</kbd> Frag Grenade</div>
               <div><kbd>4-6 / E</kbd> Killstreaks</div>
               <div><kbd>Q</kbd> Quick Swap</div>
+              <div><kbd>TAB</kbd> Scoreboard</div>
               <div><kbd>ESC / P</kbd> Pause</div>
             </div>
           </section>
@@ -415,7 +523,7 @@
           </svg>
           <span>DEPLOY TO COMBAT</span>
         </button>
-        <div class="menu-note">Click to engage pointer lock • All 3 weapons available in-match</div>
+        <div class="menu-note">Click to lock aim • All 3 weapons available • Offline Instant Skirmish</div>
       </footer>
     </div>
   </div>
@@ -439,7 +547,25 @@
           <label>GRAPHICS QUALITY</label>
           <div class="segmented" id="pause-quality">
             <button type="button" class="seg-btn active" data-quality="high">HIGH</button>
-            <button type="button" class="seg-btn" data-quality="medium">MEDIUM</button>
+            <button type="button" class="seg-btn" data-quality="medium">MED</button>
+            <button type="button" class="seg-btn" data-quality="low">LOW</button>
+          </div>
+        </div>
+        <div class="setting-row-inline">
+          <div class="setting-row compact">
+            <label>DMG NUMBERS</label>
+            <div class="segmented" id="pause-dmg-nums">
+              <button type="button" class="seg-btn active" data-val="on">ON</button>
+              <button type="button" class="seg-btn" data-val="off">OFF</button>
+            </div>
+          </div>
+          <div class="setting-row compact">
+            <label>TOUCH UI</label>
+            <div class="segmented" id="pause-touch-mode">
+              <button type="button" class="seg-btn active" data-val="auto">AUTO</button>
+              <button type="button" class="seg-btn" data-val="on">ON</button>
+              <button type="button" class="seg-btn" data-val="off">OFF</button>
+            </div>
           </div>
         </div>
       </div>
@@ -462,19 +588,154 @@
           </svg>
           <span>RESUME</span>
         </button>
-        <button type="button" id="btn-restart" class="btn-secondary">RESTART MATCH</button>
+        <button type="button" id="btn-restart" class="btn-secondary">RESTART</button>
+        <button type="button" id="btn-pause-menu" class="btn-secondary">MENU</button>
       </div>
     </div>
   </div>
 
-  <!-- KIA / Death Overlay -->
-  <div id="death-overlay" class="overlay-screen hidden">
-    <div class="modal-card panel kia-card">
-      <div class="modal-eyebrow kia">OPERATOR DOWN</div>
-      <h2 class="modal-title kia">KILLED IN ACTION</h2>
-      <p class="kia-sub">AFTER-ACTION DEBRIEF // OUTPOST DUSTLINE</p>
+  <!-- Between-Wave Perk Draft Overlay -->
+  <div id="perk-overlay" class="overlay-screen hidden">
+    <div class="perk-modal panel">
+      <div class="modal-eyebrow" id="perk-eyebrow">WAVE 1 CLEAR // RESUPPLY DROP</div>
+      <h2 class="modal-title">SELECT TACTICAL PERK</h2>
+      <div class="perk-cards" id="perk-cards"></div>
+      <div class="perk-footer">
+        <button type="button" id="btn-perk-reroll" class="btn-ad">
+          <span>▶ REROLL PERKS (AD)</span>
+        </button>
+        <div class="perk-hint">Click a card or press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></div>
+      </div>
+    </div>
+  </div>
 
-      <div class="debrief-grid">
+  <!-- Armory / Contracts Drawer Modal -->
+  <div id="meta-overlay" class="overlay-screen hidden">
+    <div class="meta-modal panel">
+      <div class="meta-modal-head">
+        <div>
+          <div class="modal-eyebrow">PERSISTENT OPS CENTER</div>
+          <h2 class="modal-title" id="meta-modal-title">ARMORY</h2>
+        </div>
+        <div class="meta-modal-right">
+          <div class="credits-chip">
+            <span class="meta-label">CREDITS</span>
+            <strong id="meta-modal-credits">0</strong>
+          </div>
+          <button type="button" id="btn-meta-close" class="btn-secondary">CLOSE</button>
+        </div>
+      </div>
+      <div class="meta-tabs">
+        <button type="button" class="meta-tab active" data-tab="armory">UPGRADES &amp; CAMOS</button>
+        <button type="button" class="meta-tab" data-tab="contracts">DAILY CONTRACTS</button>
+      </div>
+      <div class="meta-tab-body" id="tab-armory">
+        <div class="sub-head">PERMANENT UPGRADES</div>
+        <div class="upgrade-grid" id="upgrade-grid"></div>
+        <div class="sub-head">WEAPON CAMOS</div>
+        <div class="camo-grid" id="camo-grid"></div>
+      </div>
+      <div class="meta-tab-body hidden" id="tab-contracts">
+        <div class="contract-list" id="contract-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TDM 4v4 Match-Forming Lobby Overlay (skippable) -->
+  <div id="lobby-overlay" class="overlay-screen hidden">
+    <div class="lobby-card panel">
+      <div class="lobby-head">
+        <div>
+          <div class="modal-eyebrow" id="lobby-eyebrow">TDM 4v4 // OUTPOST DUSTLINE</div>
+          <h2 class="lobby-title">FORMING SQUADS</h2>
+        </div>
+        <div class="lobby-status">
+          <span class="lobby-dot"></span>
+          <span id="lobby-status-text">ASSEMBLING SQUADS...</span>
+        </div>
+      </div>
+      <div class="lobby-teams">
+        <div class="lobby-team alpha">
+          <div class="lobby-team-head">ALPHA SQUAD <span>(YOUR TEAM)</span></div>
+          <div class="lobby-slots" id="lobby-alpha-slots"></div>
+        </div>
+        <div class="lobby-vs">VS</div>
+        <div class="lobby-team bravo">
+          <div class="lobby-team-head">BRAVO SQUAD <span>(HOSTILES)</span></div>
+          <div class="lobby-slots" id="lobby-bravo-slots"></div>
+        </div>
+      </div>
+      <div class="lobby-footer">
+        <span class="lobby-note">FIRST TO 35 KILLS • 4:00 LIMIT • <span id="lobby-diff-label">QUICK PLAY</span></span>
+        <button type="button" id="btn-lobby-skip" class="btn-primary lobby-skip-btn">SKIP • DEPLOY NOW</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Tab Scoreboard Overlay (4v4 TDM) -->
+  <div id="scoreboard-overlay" class="scoreboard-overlay hidden" aria-hidden="true">
+    <div class="scoreboard-card panel">
+      <div class="sb-header">
+        <div>
+          <div class="sb-eyebrow" id="sb-map-label">OUTPOST DUSTLINE // TDM 4v4</div>
+          <div class="sb-score-line">
+            <span class="sb-alpha" id="sb-alpha-score">0</span>
+            <span class="sb-dash">—</span>
+            <span class="sb-bravo" id="sb-bravo-score">0</span>
+          </div>
+        </div>
+        <div class="sb-meta">
+          <span id="sb-clock">4:00</span>
+          <span class="sb-diff" id="sb-diff-label">QUICK PLAY</span>
+        </div>
+      </div>
+      <div class="sb-table-wrap">
+        <div class="sb-team-section alpha">
+          <div class="sb-col-head"><span>ALPHA</span><span>K</span><span>D</span><span>A</span><span>SCORE</span><span>PING</span></div>
+          <div id="sb-alpha-rows"></div>
+        </div>
+        <div class="sb-team-section bravo">
+          <div class="sb-col-head"><span>BRAVO</span><span>K</span><span>D</span><span>A</span><span>SCORE</span><span>PING</span></div>
+          <div id="sb-bravo-rows"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TDM Respawn Banner Overlay (live 3D battle continues behind) -->
+  <div id="respawn-overlay" class="respawn-overlay hidden" aria-hidden="true">
+    <div class="respawn-card panel">
+      <div class="respawn-eyebrow">ELIMINATED</div>
+      <div class="respawn-killer" id="respawn-killer">Killed by kairo • MK4 • 42 HP</div>
+      <div class="respawn-count" id="respawn-count">RESPAWNING IN 2.5s</div>
+      <div class="respawn-actions">
+        <button type="button" id="btn-respawn-skip" class="btn-secondary sm">CLICK / SPACE TO DEPLOY</button>
+        <button type="button" id="btn-streak-boost-ad" class="btn-ad hidden">▶ STREAK BOOST (AD)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KIA / Death & TDM Match End Overlay -->
+  <div id="death-overlay" class="overlay-screen hidden">
+    <div class="modal-card panel kia-card" id="end-modal-card">
+      <div class="modal-eyebrow kia" id="end-eyebrow">OPERATOR DOWN</div>
+      <h2 class="modal-title kia" id="end-title">KILLED IN ACTION</h2>
+      <p class="kia-sub">
+        <span id="end-subtitle">AFTER-ACTION DEBRIEF // OUTPOST DUSTLINE</span>
+        <span class="new-record-badge hidden" id="new-record-badge">NEW RECORD!</span>
+      </p>
+
+      <div class="tdm-end-summary hidden" id="tdm-end-summary">
+        <div class="tdm-end-scoreline">
+          <span class="alpha" id="end-alpha-score">0</span>
+          <span class="sep">—</span>
+          <span class="bravo" id="end-bravo-score">0</span>
+        </div>
+        <div class="tdm-end-mvp" id="end-mvp-label">MVP: OPERATOR</div>
+        <div class="tdm-end-board" id="end-scoreboard"></div>
+      </div>
+
+      <div class="debrief-grid" id="debrief-grid">
         <div class="debrief-stat">
           <span class="d-label">ELIMINATIONS</span>
           <span class="d-value" id="stat-kills">0</span>
@@ -488,7 +749,7 @@
           <span class="d-value cyan" id="stat-accuracy">0%</span>
         </div>
         <div class="debrief-stat">
-          <span class="d-label">WAVE REACHED</span>
+          <span class="d-label" id="stat-slot4-label">WAVE REACHED</span>
           <span class="d-value" id="stat-wave">1</span>
         </div>
         <div class="debrief-stat">
@@ -501,15 +762,54 @@
         </div>
       </div>
 
+      <div class="reward-summary">
+        <span>+<strong id="stat-credits">0</strong> CREDITS</span>
+        <span>•</span>
+        <span>+<strong id="stat-xp">0</strong> XP</span>
+        <span id="stat-rank-wrap">• LV <strong id="stat-rank">1</strong></span>
+      </div>
+
+      <div class="ad-actions-row">
+        <button type="button" id="btn-revive-ad" class="btn-ad primary">
+          ▶ SECOND CHANCE (AD)
+        </button>
+        <button type="button" id="btn-double-credits-ad" class="btn-ad">
+          ▶ 2× CREDITS (AD)
+        </button>
+      </div>
+
       <div class="modal-actions">
         <button type="button" id="btn-redeploy" class="btn-primary">
           <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3a9 9 0 1 0 8.49 6H18a7 7 0 1 1-1.95-3.95L13 8h8V0l-3.05 3.05A8.96 8.96 0 0 0 12 3z" fill="currentColor" />
           </svg>
-          <span>REDEPLOY</span>
+          <span id="btn-redeploy-label">REDEPLOY</span>
         </button>
         <button type="button" id="btn-menu" class="btn-secondary">MAIN MENU</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Mobile / Touch Twin-Stick Controls (only shown when active) -->
+  <div id="touch-controls" class="touch-controls hidden" aria-hidden="true">
+    <div id="touch-move-zone" class="touch-move-zone">
+      <div id="touch-stick-base" class="touch-stick-base">
+        <div id="touch-stick-knob" class="touch-stick-knob"></div>
+      </div>
+    </div>
+    <div id="touch-look-zone" class="touch-look-zone"></div>
+    <div class="touch-top-bar">
+      <button type="button" id="touch-btn-auto" class="touch-pill active">AUTO: ON</button>
+      <button type="button" id="touch-btn-pause" class="touch-pill">II</button>
+    </div>
+    <div class="touch-actions">
+      <button type="button" id="touch-btn-swap" class="touch-btn sm">SWAP</button>
+      <button type="button" id="touch-btn-frag" class="touch-btn sm">FRAG</button>
+      <button type="button" id="touch-btn-reload" class="touch-btn sm">RLD</button>
+      <button type="button" id="touch-btn-slide" class="touch-btn sm">SLD</button>
+      <button type="button" id="touch-btn-jump" class="touch-btn sm">JMP</button>
+      <button type="button" id="touch-btn-ads" class="touch-btn md">ADS</button>
+      <button type="button" id="touch-btn-fire" class="touch-btn fire">FIRE</button>
     </div>
   </div>
 
