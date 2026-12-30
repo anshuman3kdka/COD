@@ -98,13 +98,15 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 <!-- AUTO-UPDATE:START -->
 ## Repository Status
 
-- **Last Updated:** 2026-12-30 18:06 UTC
-- **Total Commits:** 12
+- **Last Updated:** 2026-12-30 18:10 UTC
+- **Total Commits:** 14
 
 ### Recent Updates
 
 | Commit | Message | Author | Date |
 | :--- | :--- | :--- | :--- |
+| `c213e7d` | Add docs-update rule in AGENTS.md and update README for recent features | anshuman3kdka | 2026-12-30 |
+| `7d0c87c` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `ca4bc12` | Add worldbuilding quips, radio toast, Easter eggs, CrazyGames touch detection, and skin trial ad | anshuman3kdka | 2026-12-30 |
 | `9a2640c` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `abc059b` | Add grounded IK bot locomotion, 10 cassette-futurism skins, 3D Armory preview, and story bible | anshuman3kdka | 2026-12-30 |
@@ -113,6 +115,4 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 | `c5a3d7e` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `aebdb9d` | Add portal-ready Vite build, retention loop, 4v4 TDM, and human-like bot AI | anshuman3kdka | 2026-12-30 |
 | `ccb2dcf` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-29 |
-| `4519b01` | feat: add 3D Call of Duty-inspired Three.js tactical FPS game | anshuman3kdka | 2026-12-29 |
-| `3f4685f` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-29 |
 <!-- AUTO-UPDATE:END -->
