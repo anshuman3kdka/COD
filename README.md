@@ -78,13 +78,15 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 <!-- AUTO-UPDATE:START -->
 ## Repository Status
 
-- **Last Updated:** 2026-12-30 14:48 UTC
-- **Total Commits:** 8
+- **Last Updated:** 2026-12-30 17:45 UTC
+- **Total Commits:** 10
 
 ### Recent Updates
 
 | Commit | Message | Author | Date |
 | :--- | :--- | :--- | :--- |
+| `abc059b` | Add grounded IK bot locomotion, 10 cassette-futurism skins, 3D Armory preview, and story bible | anshuman3kdka | 2026-12-30 |
+| `b233967` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `580aa3e` | docs: update README with 4v4 TDM, human-like bot AI, and SBMM | anshuman3kdka | 2026-12-30 |
 | `c5a3d7e` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `aebdb9d` | Add portal-ready Vite build, retention loop, 4v4 TDM, and human-like bot AI | anshuman3kdka | 2026-12-30 |
