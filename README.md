@@ -100,13 +100,15 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 <!-- AUTO-UPDATE:START -->
 ## Repository Status
 
-- **Last Updated:** 2026-12-30 18:10 UTC
-- **Total Commits:** 14
+- **Last Updated:** 2026-12-30 18:16 UTC
+- **Total Commits:** 16
 
 ### Recent Updates
 
 | Commit | Message | Author | Date |
 | :--- | :--- | :--- | :--- |
+| `fa05dc4` | Add GitHub Pages Vite build-and-deploy workflow | anshuman3kdka | 2026-12-30 |
+| `d8dc194` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `c213e7d` | Add docs-update rule in AGENTS.md and update README for recent features | anshuman3kdka | 2026-12-30 |
 | `7d0c87c` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `ca4bc12` | Add worldbuilding quips, radio toast, Easter eggs, CrazyGames touch detection, and skin trial ad | anshuman3kdka | 2026-12-30 |
@@ -115,6 +117,4 @@ npm run build:gamemonetize   # GameMonetize SDK injected -> dist-gamemonetize/
 | `b233967` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
 | `580aa3e` | docs: update README with 4v4 TDM, human-like bot AI, and SBMM | anshuman3kdka | 2026-12-30 |
 | `c5a3d7e` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-30 |
-| `aebdb9d` | Add portal-ready Vite build, retention loop, 4v4 TDM, and human-like bot AI | anshuman3kdka | 2026-12-30 |
-| `ccb2dcf` | chore: auto-update README [skip ci] | github-actions[bot] | 2026-12-29 |
 <!-- AUTO-UPDATE:END -->
